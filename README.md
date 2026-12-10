@@ -1,6 +1,6 @@
-# Kubernetes de alta disponibilidad en cinco VPS
+# Alta disponibilidad con Kubernetes
 
-Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. El diseño de la Unidad III distribuye tres servidores K3s con etcd y dos agentes. El despliegue y las mediciones en los VPS están pendientes.
+Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. Los informes describen el diseño de alta disponibilidad, el despliegue y las pruebas previstas.
 
 [Abrir el sitio del proyecto](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)
 
