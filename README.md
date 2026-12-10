@@ -1,44 +1,29 @@
-# Plataforma Kubernetes de Alta Disponibilidad
+# Kubernetes de alta disponibilidad en cinco VPS
 
-Proyecto del curso **Sistemas Operativos II** (Universidad Privada de Tacna, EPIS). Plataforma de orquestación de contenedores con
-Kubernetes de alta disponibilidad, sobre 3 hosts Proxmox VE:
+Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. El diseño de la Unidad III distribuye tres servidores K3s con etcd y dos agentes. El despliegue y las mediciones en los VPS están pendientes.
 
-- **Plano de control:** 3 nodos con etcd apilado, detrás de HAProxy + Keepalived (VIP del API `10.10.20.10`).
-- **Cómputo:** 3 nodos de trabajo; Cilium (CNI y políticas), MetalLB + Traefik, Longhorn y CloudNativePG.
-- **Operación:** Prometheus, Grafana y Loki; respaldo con Velero y MinIO; automatización con Ansible.
-- **Seguridad:** RBAC, Pod Security Admission, NetworkPolicy, cifrado de Secrets y escaneo de imágenes.
+[Abrir el sitio del proyecto](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)
 
-Metas de diseño: disponibilidad ≥ 99,9 %, RPO ≤ 5 min y RTO ≤ 30 min.
+## Entregables
 
-## Estructura
+| Documento | Word | PDF |
+| --- | --- | --- |
+| Proyecto técnico | [Word](docs/Proyecto%20t%C3%A9cnico.docx) | [PDF](docs/Proyecto%20t%C3%A9cnico.pdf) |
+| Artículo IMRD | [Word](docs/Art%C3%ADculo%20IMRD.docx) | [PDF](docs/Art%C3%ADculo%20IMRD.pdf) |
+| Manual de despliegue | [Word](docs/Manual%20de%20despliegue.docx) | [PDF](docs/Manual%20de%20despliegue.pdf) |
+| Manual de usuario | [Word](docs/Manual%20de%20usuario.docx) | [PDF](docs/Manual%20de%20usuario.pdf) |
 
-```
-.
-├── infra/                 Configuración de los servicios que rodean al clúster
-│   ├── haproxy/             Balanceador del API (lb01 y lb02)
-│   └── keepalived/          VIP del API
-├── kubernetes/            Manifiestos y configuración del clúster
-│   ├── kubeadm/             Inicialización del plano de control
-│   └── seguridad/           NetworkPolicy y Pod Security Admission
-├── simulacion/            Laboratorio ligero con kind (contenedores Docker en lugar de VM)
-└── docs/
-    ├── diagramas/         Arquitectura, red, seguridad, despliegue, flujos, cronograma y costos (PNG)
-    └── presentacion/      Presentación del proyecto, 12 diapositivas (index.html: abrir en el navegador; fuente/: diapositivas originales;
-                           «Plataforma Kubernetes de alta disponibilidad.html» y .pdf: versiones exportadas;
-                           completa/: versión de 23 diapositivas con el detalle de hardware, software y costos;
-                           fuente/anexo/: diapositivas que no están en la versión de 12)
-```
+[Presentación en PowerPoint](docs/Presentacion.pptx) · [Biblioteca de 80 PDF](docs/referencias/)
 
-El código de la implementación (Ansible, Vagrant, Helm, etc.) se irá agregando en estas carpetas durante la III Unidad.
+## Archivos técnicos
 
-## Estado
+- [Aplicación de demostración](kubernetes/demo.yaml) con dos réplicas y un servicio HTTP.
+- [Políticas de seguridad](kubernetes/seguridad/) para el espacio de nombres de aplicaciones.
 
-- **II Unidad (diseño):** completada. El documento técnico se mantiene fuera del repositorio; la presentación está en `docs/presentacion/`.
-- **III Unidad (implementación):** en curso; los archivos de `infra/` y `kubernetes/` son el punto de partida tomado del diseño
-  (direccionamiento: VLAN 20 para el plano de control, pods `10.244.0.0/16`, servicios `10.96.0.0/12`).
+## Diseño previo de la Unidad II
 
-## Notas
+El repositorio conserva el diseño anterior sobre Proxmox, sus diagramas, las estimaciones de costos y el laboratorio de simulación.
 
-- Los valores marcados como `CAMBIAR_SECRETO` o `v1.XX.X` deben completarse antes de usar los archivos; los secretos no se guardan en el repositorio.
-- Los costos del diseño son estimaciones referenciales del equipo: precios de mercado del 11/11/2026 convertidos a S/ 3,418 por dólar. La versión completa de la presentación
-  (`docs/presentacion/completa/`) detalla hardware, software y licencias, CapEx (S/ 155 321), OpEx anual (S/ 28 106), la nube equivalente en AWS y los escenarios a 5 años.
+- [Diagramas](docs/diagramas/) y [presentación del diseño](docs/presentacion/).
+- [Configuración de infraestructura](infra/) y [configuración de kubeadm](kubernetes/kubeadm/).
+- [Laboratorio con kind](simulacion/).
