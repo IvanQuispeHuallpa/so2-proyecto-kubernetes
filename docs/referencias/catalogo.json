@@ -1,0 +1,587 @@
+[
+  {
+    "file": "Referencias - Arturo/01 - Microservicios auto-adaptativos y bucles de control.pdf",
+    "title": "Microservicios auto-adaptativos y bucles de control",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/02 - Despliegue de aplicaciones escalables con Kubernetes.pdf",
+    "title": "Despliegue de aplicaciones escalables con Kubernetes",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/03 - Orquestación y escalabilidad con Kubernetes en Azure.pdf",
+    "title": "Orquestación y escalabilidad con Kubernetes en Azure",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/04 - Composición de microservicios para comercio electrónico con Kubernetes.pdf",
+    "title": "Composición de microservicios para comercio electrónico con Kubernetes",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/05 - Arquitectura escalable en Kubernetes para el despliegue de un SaaS.pdf",
+    "title": "Arquitectura escalable en Kubernetes para el despliegue de un SaaS",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/06 - Metodología de pentesting para microservicios Kubernetes.pdf",
+    "title": "Metodología de pentesting para microservicios Kubernetes",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/07 - Kubernetes in Action - Exploring the Performance of Kubernetes Distributions in the Cloud.pdf",
+    "title": "Kubernetes in Action: Exploring the Performance of Kubernetes Distributions in the Cloud",
+    "authors": "Hossein Aqasizade, Ehsan Ataie, Mostafa Bastam",
+    "year": 2025,
+    "url": "https://doi.org/10.1002/spe.70000",
+    "source": "https://arxiv.org/pdf/2403.01429",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/08 - Kubernetes in Microservices.pdf",
+    "title": "Kubernetes in Microservices",
+    "authors": "Sarah R Nadaf, H. K. Krishnappa",
+    "year": 2022,
+    "url": "https://doi.org/10.47679/ijasca.v2i1.19",
+    "source": "https://mail.ijasca.org/index.php/ijasca/article/download/19/12",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/09 - Container orchestration on HPC systems through Kubernetes.pdf",
+    "title": "Container orchestration on HPC systems through Kubernetes",
+    "authors": "Naweiluo Zhou, Yiannis Georgiou, Marcin Pospieszny, Zhong Li, Huan Zhou, Christoph Niethammer, Branislav Pejak, Oskar Marko, Dennis Hoppe",
+    "year": 2021,
+    "url": "https://doi.org/10.1186/s13677-021-00231-z",
+    "source": "https://journalofcloudcomputing.springeropen.com/track/pdf/10.1186/s13677-021-00231-z",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/10 - Kubernetes Cluster for Automating Software Production Environment.pdf",
+    "title": "Kubernetes Cluster for Automating Software Production Environment",
+    "authors": "Aneta Poniszewska-Marańda, Ewa Czechowska",
+    "year": 2021,
+    "url": "https://doi.org/10.3390/s21051910",
+    "source": "https://www.mdpi.com/1424-8220/21/5/1910/pdf?version=1615350002",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/11 - Proactive autoscaling for edge computing systems with kubernetes.pdf",
+    "title": "Proactive autoscaling for edge computing systems with kubernetes",
+    "authors": "Li Ju, Prashant Singh, Salman Zubair TOOR",
+    "year": 2021,
+    "url": "https://doi.org/10.1145/3492323.3495588",
+    "source": "https://arxiv.org/pdf/2112.10127",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/12 - On the Optimization of Kubernetes toward the Enhancement of Cloud Computing.pdf",
+    "title": "On the Optimization of Kubernetes toward the Enhancement of Cloud Computing",
+    "authors": "Subrota Kumar Mondal, Zheng Zhen, Yuning Cheng",
+    "year": 2024,
+    "url": "https://doi.org/10.3390/math12162476",
+    "source": "https://www.mdpi.com/2227-7390/12/16/2476/pdf?version=1723281175",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/13 - A Comparative Study on Enhancing Container Management with Kubernetes.pdf",
+    "title": "A Comparative Study on Enhancing Container Management with Kubernetes",
+    "authors": "Er.Vishesh Narendra Pamadi, Shakeb Khan, Er. Om Goel",
+    "year": 2024,
+    "url": "https://ijarise.org/index.php/ijarise/article/download/68/64",
+    "source": "https://ijarise.org/index.php/ijarise/article/download/68/64",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Arturo/14 - Carbon emission-aware job scheduling for Kubernetes deployments.pdf",
+    "title": "Carbon emission-aware job scheduling for Kubernetes deployments",
+    "authors": "Tobias Piontek, Kawsar Haghshenas, Marco Aiello",
+    "year": 2023,
+    "url": "https://doi.org/10.1007/s11227-023-05506-7",
+    "source": "https://link.springer.com/content/pdf/10.1007/s11227-023-05506-7.pdf",
+    "license": "CC BY",
+    "integrante": "Arturo"
+  },
+  {
+    "file": "Referencias - Ivan/01 - A Kubernetes Controller for Availability of Stateful Microservices.pdf",
+    "title": "A Kubernetes Controller for Availability of Stateful Microservices",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/02 - Rearchitecting Kubernetes for the Edge.pdf",
+    "title": "Rearchitecting Kubernetes for the Edge",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/03 - SAGE - Optimal Deployments in Kubernetes Clusters.pdf",
+    "title": "SAGE - Optimal Deployments in Kubernetes Clusters",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/04 - KubePACS - Highly Available and Cost Efficient Spot Instances.pdf",
+    "title": "KubePACS - Highly Available and Cost Efficient Spot Instances",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/05 - SPARK - Secure Predictive Autoscaling for Robust Kubernetes.pdf",
+    "title": "SPARK - Secure Predictive Autoscaling for Robust Kubernetes",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/06 - Byzantine Fault Tolerance in Multi-Master Kubernetes Clusters.pdf",
+    "title": "Byzantine Fault Tolerance in Multi-Master Kubernetes Clusters",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/07 - CEFIoT - Fault-Tolerant IoT Architecture for Edge and Cloud.pdf",
+    "title": "CEFIoT - Fault-Tolerant IoT Architecture for Edge and Cloud",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/08 - KubeAdaptor - A docking framework for workflow containerization on Kubernetes.pdf",
+    "title": "KubeAdaptor: A docking framework for workflow containerization on Kubernetes",
+    "authors": "Chenggang Shan, Yuanqing Xia, Yufeng Zhan, Jinhui Zhang",
+    "year": 2023,
+    "url": "https://doi.org/10.1016/j.future.2023.06.022",
+    "source": "https://arxiv.org/pdf/2207.01222",
+    "license": "CC BY",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/09 - Balanced Leader Distribution Algorithm in Kubernetes Clusters.pdf",
+    "title": "Balanced Leader Distribution Algorithm in Kubernetes Clusters",
+    "authors": "Nguyen Đinh Nguyen, Taehong Kim",
+    "year": 2021,
+    "url": "https://doi.org/10.3390/s21030869",
+    "source": "https://www.mdpi.com/1424-8220/21/3/869/pdf?version=1611827618",
+    "license": "CC BY",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/10 - Kubernetes is the right place for serverless.pdf",
+    "title": "Kubernetes is the right place for serverless",
+    "authors": "Abhishek Tiwari",
+    "year": 2017,
+    "url": "https://doi.org/10.59350/hxpmb-jmy18",
+    "source": "https://www.abhishek-tiwari.com/pdf/kubernetes-is-the-right-place-for-serverless.pdf",
+    "license": "CC BY",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/11 - Ultra-Reliable and Low-Latency Computing in the Edge with Kubernetes.pdf",
+    "title": "Ultra-Reliable and Low-Latency Computing in the Edge with Kubernetes",
+    "authors": "László Toka",
+    "year": 2021,
+    "url": "https://doi.org/10.1007/s10723-021-09573-z",
+    "source": "https://link.springer.com/content/pdf/10.1007/s10723-021-09573-z.pdf",
+    "license": "CC BY",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/12 - Kubernetes for Big Data Workloads.pdf",
+    "title": "Kubernetes for Big Data Workloads",
+    "authors": "Abhishek Tiwari",
+    "year": 2017,
+    "url": "https://doi.org/10.59350/t1922-q0458",
+    "source": "https://www.abhishek-tiwari.com/pdf/kubernetes-for-big-data-workloads.pdf",
+    "license": "CC BY",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/13 - A Time Series-Based Approach to Elastic Kubernetes Scaling.pdf",
+    "title": "A Time Series-Based Approach to Elastic Kubernetes Scaling",
+    "authors": "Haibin Yuan, Shengchen Liao",
+    "year": 2024,
+    "url": "https://doi.org/10.3390/electronics13020285",
+    "source": "https://www.mdpi.com/2079-9292/13/2/285/pdf?version=1704708410",
+    "license": "CC BY",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Ivan/14 - Adaptive resource allocation for workflow containerization on Kubernetes.pdf",
+    "title": "Adaptive resource allocation for workflow containerization on Kubernetes",
+    "authors": "Chenggang Shan, Chu‐ge Wu, Yuanqing Xia, Zehua Guo, Danyang Liu, Jinhui Zhang",
+    "year": 2023,
+    "url": "https://doi.org/10.23919/jsee.2023.000073",
+    "source": "https://arxiv.org/pdf/2301.08409",
+    "license": "CC BY",
+    "integrante": "Ivan"
+  },
+  {
+    "file": "Referencias - Luis/01 - A Survey of Kubernetes Scheduling Algorithms.pdf",
+    "title": "A Survey of Kubernetes Scheduling Algorithms",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/02 - Horizontal Pod Autoscaling in Kubernetes for Elastic Container Orchestration.pdf",
+    "title": "Horizontal Pod Autoscaling in Kubernetes for Elastic Container Orchestration",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/03 - Borg, Omega, and Kubernetes.pdf",
+    "title": "Borg, Omega, and Kubernetes",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/04 - Lightweight Kubernetes Distributions - MicroK8s, k3s, k0s and Microshift.pdf",
+    "title": "Lightweight Kubernetes Distributions - MicroK8s, k3s, k0s and Microshift",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/05 - Field-Deployable Kubernetes Cluster in Remote Environments.pdf",
+    "title": "Field-Deployable Kubernetes Cluster in Remote Environments",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/06 - Performance and Latency of Kubernetes Container Network Interfaces.pdf",
+    "title": "Performance and Latency of Kubernetes Container Network Interfaces",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/07 - Performance Evaluation of Open-Source Serverless Platforms for Kubernetes.pdf",
+    "title": "Performance Evaluation of Open-Source Serverless Platforms for Kubernetes",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/08 - Distributed Workloads in a Multi-Region Kubernetes Cluster.pdf",
+    "title": "Distributed Workloads in a Multi-Region Kubernetes Cluster",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/09 - HPC Data Centers with Kubernetes and Machine Learning Scheduling.pdf",
+    "title": "HPC Data Centers with Kubernetes and Machine Learning Scheduling",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/10 - Profiling Lightweight Container Platforms - MicroK8s and K3s.pdf",
+    "title": "Profiling Lightweight Container Platforms - MicroK8s and K3s",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/11 - Extending Kubernetes for Pods Integrity Verification.pdf",
+    "title": "Extending Kubernetes for Pods Integrity Verification",
+    "authors": "Francesco Zaritto, Enrico Bravi, Silvia Sisinni, Antonio Lioy",
+    "year": 2025,
+    "url": "https://doi.org/10.1007/s10922-025-09988-z",
+    "source": "https://link.springer.com/content/pdf/10.1007/s10922-025-09988-z.pdf",
+    "license": "CC BY",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/12 - Quantum Key Distribution in Kubernetes Clusters.pdf",
+    "title": "Quantum Key Distribution in Kubernetes Clusters",
+    "authors": "Ignazio Pedone, Antonio Lioy",
+    "year": 2022,
+    "url": "https://doi.org/10.3390/fi14060160",
+    "source": "https://www.mdpi.com/1999-5903/14/6/160/pdf?version=1653639331",
+    "license": "CC BY",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Luis/13 - Kubernetes Deployment Options for On-Prem Clusters.pdf",
+    "title": "Kubernetes Deployment Options for On-Prem Clusters",
+    "authors": "Lincoln Bryant, Robert William Gardner Jr, Fengping Hu, David Jordan, Ryan Paul Taylor",
+    "year": 2024,
+    "url": "https://doi.org/10.48550/arxiv.2407.01620",
+    "source": "https://arxiv.org/pdf/2407.01620",
+    "license": "CC BY",
+    "integrante": "Luis"
+  },
+  {
+    "file": "Referencias - Rai/01 - Kubernetes para reducir el tiempo de despliegue en una entidad estatal.pdf",
+    "title": "Kubernetes para reducir el tiempo de despliegue en una entidad estatal",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/02 - Kubernetes - Una mansión en la nube para tus aplicaciones.pdf",
+    "title": "Kubernetes - Una mansión en la nube para tus aplicaciones",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/03 - Despliegue y configuración de Backstage en Kubernetes.pdf",
+    "title": "Despliegue y configuración de Backstage en Kubernetes",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/04 - Despliegue del núcleo de red 5G en Kubernetes sobre plataforma de bajo coste.pdf",
+    "title": "Despliegue del núcleo de red 5G en Kubernetes sobre plataforma de bajo coste",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/05 - Clúster Kubernetes altamente disponible en IBM Cloud.pdf",
+    "title": "Clúster Kubernetes altamente disponible en IBM Cloud",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/06 - Orquestación de contenedores para infraestructuras de comercio electrónico.pdf",
+    "title": "Orquestación de contenedores para infraestructuras de comercio electrónico",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/07 - Toward Optimal Load Prediction and Customizable Autoscaling Scheme for Kubernetes.pdf",
+    "title": "Toward Optimal Load Prediction and Customizable Autoscaling Scheme for Kubernetes",
+    "authors": "Subrota Kumar Mondal, Xiaohai Wu, H M Dipu Kabir, Hong‐Ning Dai, Kan Ni, Honggang Yuan, Ting Wang",
+    "year": 2023,
+    "url": "https://doi.org/10.3390/math11122675",
+    "source": "https://www.mdpi.com/2227-7390/11/12/2675/pdf?version=1686645006",
+    "license": "CC BY",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/08 - Enhancing the Kubernetes Platform with a Load-Aware Orchestration Strategy.pdf",
+    "title": "Enhancing the Kubernetes Platform with a Load-Aware Orchestration Strategy",
+    "authors": "Angelo Marchese, Orazio Tomarchio",
+    "year": 2025,
+    "url": "https://doi.org/10.1007/s42979-025-03712-z",
+    "source": "https://link.springer.com/content/pdf/10.1007/s42979-025-03712-z.pdf",
+    "license": "CC BY",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/09 - Scheduling Methods and Models for Kubernetes Orchestrator.pdf",
+    "title": "Scheduling Methods and Models for Kubernetes Orchestrator",
+    "authors": "V. V. Kovalenko, Maksym Bukasov",
+    "year": 2024,
+    "url": "https://doi.org/10.31649/1997-9266-2024-175-4-86-94",
+    "source": "https://visnyk.vntu.edu.ua/index.php/visnyk/article/download/3071/2827",
+    "license": "CC BY",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/10 - ModSoft-HP - Fuzzy Microservices Placement in Kubernetes.pdf",
+    "title": "ModSoft-HP: Fuzzy Microservices Placement in Kubernetes",
+    "authors": "Euripides G. M. Petrakis, Vasileios Skevakis, Panayiotis Eliades, Alkiviadis Aznavouridis, Konstantinos Tsakos",
+    "year": 2023,
+    "url": "https://doi.org/10.3390/electronics13010065",
+    "source": "https://www.mdpi.com/2079-9292/13/1/65/pdf?version=1703234300",
+    "license": "CC BY",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/11 - KubeFence - Security Hardening of the Kubernetes Attack Surface.pdf",
+    "title": "KubeFence: Security Hardening of the Kubernetes Attack Surface",
+    "authors": "Carmine Cesarano, Roberto Natella",
+    "year": 2025,
+    "url": "https://doi.org/10.1109/dsn64029.2025.00054",
+    "source": "https://arxiv.org/pdf/2504.11126",
+    "license": "CC BY",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/12 - Navigating the Landscape of Kubernetes Security Threats and Challenges.pdf",
+    "title": "Navigating the Landscape of Kubernetes Security Threats and Challenges",
+    "authors": "Sandeep Kampa",
+    "year": 2024,
+    "url": "https://doi.org/10.60087/jklst.v3.n4.p274",
+    "source": "https://jklst.org/index.php/home/article/download/266/243",
+    "license": "CC BY",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Rai/13 - On Kubernetes-aided Federated Database Systems.pdf",
+    "title": "On Kubernetes-aided Federated Database Systems",
+    "authors": "Zheng Li, Nicolás Saldías-Vallejos, M. Andrea Rodríguez, Austen Rainer",
+    "year": 2022,
+    "url": "https://doi.org/10.1109/cloudcom55334.2022.00011",
+    "source": "https://arxiv.org/pdf/2211.00373",
+    "license": "CC BY",
+    "integrante": "Rai"
+  },
+  {
+    "file": "Referencias - Sebastian/01 - Configuración automatizada de un clúster Kubernetes con alta disponibilidad.pdf",
+    "title": "Configuración automatizada de un clúster Kubernetes con alta disponibilidad",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/02 - Clúster Kubernetes altamente disponible en Alibaba Cloud.pdf",
+    "title": "Clúster Kubernetes altamente disponible en Alibaba Cloud",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/03 - Monitorización de servicios a través de Kubernetes.pdf",
+    "title": "Monitorización de servicios a través de Kubernetes",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/04 - Análisis de seguridad de arquitecturas basadas en Kubernetes.pdf",
+    "title": "Análisis de seguridad de arquitecturas basadas en Kubernetes",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/05 - Rendimiento y escalabilidad de Docker Swarm y Kubernetes en Inerza.pdf",
+    "title": "Rendimiento y escalabilidad de Docker Swarm y Kubernetes en Inerza",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/06 - Despliegue, monitorización y recuperación de clústeres Kubernetes.pdf",
+    "title": "Despliegue, monitorización y recuperación de clústeres Kubernetes",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/07 - Nube híbrida de desarrollo con Kubernetes, OpenStack y Amazon.pdf",
+    "title": "Nube híbrida de desarrollo con Kubernetes, OpenStack y Amazon",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/08 - Serverless Kubernetes - The Evolution of Container Orchestration.pdf",
+    "title": "Serverless Kubernetes: The Evolution of Container Orchestration",
+    "authors": "Lakshmi Vara Prasad Adusumilli",
+    "year": 2025,
+    "url": "https://doi.org/10.37745/ejcsit.2013/vol13n302036",
+    "source": "https://eajournals.org/ejcsit/wp-content/uploads/sites/21/2025/05/Serverless-Kubernetes.pdf",
+    "license": "CC BY",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/09 - CernVM-FS ephemeral publishers on Kubernetes.pdf",
+    "title": "CernVM-FS ephemeral publishers on Kubernetes",
+    "authors": "Andrea Valenzuela, Jakob Blomer",
+    "year": 2023,
+    "url": "https://doi.org/10.1088/1742-6596/2438/1/012014",
+    "source": "https://iopscience.iop.org/article/10.1088/1742-6596/2438/1/012014/pdf",
+    "license": "CC BY",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/10 - Benchmarking geospatial database on Kubernetes cluster.pdf",
+    "title": "Benchmarking geospatial database on Kubernetes cluster",
+    "authors": "Bharti Sharma, Poonam Bansal, Mohak Chugh, Adisakshya Chauhan, Prateek Anand, Qiaozhi Hua, Achin Jain",
+    "year": 2021,
+    "url": "https://doi.org/10.1186/s13634-021-00754-2",
+    "source": "https://asp-eurasipjournals.springeropen.com/track/pdf/10.1186/s13634-021-00754-2",
+    "license": "CC BY",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/11 - Kubernetes and Istio as a Zero Trust Overlay.pdf",
+    "title": "Kubernetes and Istio as a Zero Trust Overlay",
+    "authors": "Collin Roach",
+    "year": 2025,
+    "url": "https://thescholarship.ecu.edu/bitstreams/5e779ce4-7cb0-45ce-9b4c-52e39c3a502e/download",
+    "source": "https://thescholarship.ecu.edu/bitstreams/5e779ce4-7cb0-45ce-9b4c-52e39c3a502e/download",
+    "license": "CC BY",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/12 - KTWIN - A serverless Kubernetes-based Digital Twin platform.pdf",
+    "title": "KTWIN: A serverless Kubernetes-based Digital Twin platform",
+    "authors": "Alexandre Gustavo Wermann, Juliano Araújo Wickboldt",
+    "year": 2025,
+    "url": "https://doi.org/10.1016/j.comnet.2025.111095",
+    "source": "https://arxiv.org/pdf/2408.01635",
+    "license": "CC BY",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Sebastian/13 - AI-POWERED KUBERNETES TROUBLESHOOTING ASSISTANT.pdf",
+    "title": "AI-POWERED KUBERNETES TROUBLESHOOTING ASSISTANT",
+    "authors": "AKSHAYA V L, Avantika, Haripriya S",
+    "year": 2026,
+    "url": "https://doi.org/10.56975/ijrti.v11i10.301528",
+    "source": "https://ijrti.org/papers/IJRTI2610440.pdf",
+    "license": "CC BY",
+    "integrante": "Sebastian"
+  },
+  {
+    "file": "Referencias - Shadu/01 - Enhancing Kubernetes Automated Scheduling with Deep Learning and Reinforcement Techniques.pdf",
+    "title": "Enhancing Kubernetes Automated Scheduling with Deep Learning and Reinforcement Techniques",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/02 - Evolving Kubernetes - A Technical Debt Perspective.pdf",
+    "title": "Evolving Kubernetes - A Technical Debt Perspective",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/03 - DRS - Deep Reinforcement Learning for Kubernetes Microservice Scheduling.pdf",
+    "title": "DRS - Deep Reinforcement Learning for Kubernetes Microservice Scheduling",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/04 - RTilience - Fault-Tolerant Time-Critical Kubernetes.pdf",
+    "title": "RTilience - Fault-Tolerant Time-Critical Kubernetes",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/05 - Kubernetes and Docker - An Introduction to Container Orchestration and Management.pdf",
+    "title": "Kubernetes and Docker - An Introduction to Container Orchestration and Management",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/06 - Kubernetes Distributions for the Edge - Serverless Performance Evaluation.pdf",
+    "title": "Kubernetes Distributions for the Edge - Serverless Performance Evaluation",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/07 - Enhanced Kubernetes Monitoring Through Distributed Event Processing.pdf",
+    "title": "Enhanced Kubernetes Monitoring Through Distributed Event Processing",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/08 - KubeHound - Detecting Microservices’ Security Smells in Kubernetes Deployments.pdf",
+    "title": "KubeHound: Detecting Microservices’ Security Smells in Kubernetes Deployments",
+    "authors": "Giorgio Dell’Immagine, Jacopo Soldani, Antonio Brogi",
+    "year": 2023,
+    "url": "https://doi.org/10.3390/fi15070228",
+    "source": "https://www.mdpi.com/1999-5903/15/7/228/pdf?version=1687932243",
+    "license": "CC BY",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/09 - Optimizing Kubernetes Autoscaling with Artificial Intelligence.pdf",
+    "title": "Optimizing Kubernetes Autoscaling with Artificial Intelligence",
+    "authors": "Olha Tkhai, Nataliia Shapoval",
+    "year": 2025,
+    "url": "https://doi.org/10.18372/1990-5548.84.20186",
+    "source": "https://jrnl.nau.edu.ua/index.php/ESU/article/download/20186/27294",
+    "license": "CC BY",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/10 - Addressing QoS in Kubernetes Pods Autoscaling.pdf",
+    "title": "Addressing QoS in Kubernetes Pods Autoscaling",
+    "authors": "Jiregna Abdissa Olana, Maurizio Giacobbe, Sarah Zanafi, Antonio Puliafito",
+    "year": 2025,
+    "url": "https://ceur-ws.org/Vol-4080/paper1.pdf",
+    "source": "https://ceur-ws.org/Vol-4080/paper1.pdf",
+    "license": "CC BY",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/11 - Integrating Kubernetes Autoscaling for Cost Efficiency in Cloud Services.pdf",
+    "title": "Integrating Kubernetes Autoscaling for Cost Efficiency in Cloud Services",
+    "authors": "Swethasri Kavuri",
+    "year": 2024,
+    "url": "https://doi.org/10.32628/cseit241051038",
+    "source": "https://ijsrcseit.com/index.php/home/article/download/CSEIT241051038/CSEIT241051038",
+    "license": "CC BY",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/12 - A Contention-Free Model for Converged Kubernetes on HPC.pdf",
+    "title": "A Contention-Free Model for Converged Kubernetes on HPC",
+    "authors": "Vanessa Sochat, David Fox, Daniel J. Milroy",
+    "year": 2024,
+    "url": "https://doi.org/10.48550/arxiv.2406.06995",
+    "source": "https://arxiv.org/pdf/2406.06995",
+    "license": "CC BY",
+    "integrante": "Shadu"
+  },
+  {
+    "file": "Referencias - Shadu/13 - Simplifying Root Cause Analysis in Kubernetes with StateGraph and LLM.pdf",
+    "title": "Simplifying Root Cause Analysis in Kubernetes with StateGraph and LLM",
+    "authors": "Yong Xiang, Charley Peter Chen, Liyi Zeng, Wei Yin, Xin Liu, Hu Li, Wei Xu",
+    "year": 2025,
+    "url": "https://doi.org/10.48550/arxiv.2506.02490",
+    "source": "https://arxiv.org/pdf/2506.02490",
+    "license": "CC BY",
+    "integrante": "Shadu"
+  }
+]
