@@ -22,9 +22,12 @@ Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. Se constr
 
 ## Entregables
 
+Para el aula virtual, entrega los dos archivos de la primera fila. El [informe técnico](docs/informe-tecnico.md) amplía el procedimiento y reúne los [ocho diagramas de la implementación](docs/diagramas/informe/).
+
 | Documento | Word | PDF |
 | --- | --- | --- |
 | Alta disponibilidad con Kubernetes | [Word](docs/Alta%20disponibilidad%20con%20Kubernetes.docx) | [PDF](docs/Alta%20disponibilidad%20con%20Kubernetes.pdf) |
+| Informe técnico del clúster | [Word](docs/Informe%20tecnico%20del%20cluster%20Kubernetes.docx) | [PDF](docs/Informe%20tecnico%20del%20cluster%20Kubernetes.pdf) |
 | Artículo IMRD | [Word](docs/Art%C3%ADculo%20IMRD.docx) | [PDF](docs/Art%C3%ADculo%20IMRD.pdf) |
 | Manual de despliegue | [Word](docs/Manual%20de%20despliegue.docx) | [PDF](docs/Manual%20de%20despliegue.pdf) |
 | Manual de usuario | [Word](docs/Manual%20de%20usuario.docx) | [PDF](docs/Manual%20de%20usuario.pdf) |

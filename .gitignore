@@ -32,3 +32,8 @@ Thumbs.db
 !docs/referencias/
 !docs/referencias/**/
 !docs/referencias/**/*.pdf
+
+# Inventario privado, bitácora de operación y respaldos locales
+/VPS_IPs.txt
+/BITACORA-LOCAL-VPS.md
+/*.bundle
