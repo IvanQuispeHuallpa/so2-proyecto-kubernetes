@@ -1,5 +1,7 @@
 # Alta disponibilidad con Kubernetes
 
+[Panel en vivo en Render](https://so2-proyecto-kubernetes.onrender.com/) · [Operación y recuperación](operacion/README.md)
+
 Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. Se construyó y probó un clúster de alta disponibilidad sobre **cinco VPS Debian**, con tres controladores etcd, dos trabajadores, una malla privada WireGuard y una aplicación web de demostración.
 
 [Abrir el sitio del proyecto](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)

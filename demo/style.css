@@ -30,3 +30,4 @@ code {font-size:13px;margin:4px 0;color:#536c83}
 #log {padding-left:22px;margin-bottom:0}
 #log li {padding:6px;font-size:14px}
 @media(max-width:600px){header span{display:none}.grid,#stats{grid-template-columns:1fr 1fr;gap:8px}section,#stats{padding:14px}.grid button{padding:9px;font-size:14px}}
+form, .grid article {background:white;padding:20px;border-radius:14px;margin-top:15px;border:1px solid #dae3ed} .grid article{background:#f6faff;border-top:4px solid #2771cc;margin:0} #workers article{border-top-color:#168879} input{padding:10px;border-radius:8px;border:1px solid #bcceda;max-width:100%;font:inherit} code{white-space:pre-line;overflow-wrap:anywhere} .old{opacity:.55} #pause{color:#a33} #scale{background:#175db2;color:white}

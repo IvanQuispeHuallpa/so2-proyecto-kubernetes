@@ -1,87 +1,79 @@
-const get = id => document.getElementById(id);
-const nodes = ['huallpa','vilca','bedoya','cortez2','vm-debian'];
-const addresses = [11,12,13,21,22];
-const online = nodes.map(() => true);
-let pods = [1,1];
-let next = 0;
-const votes = () => online.slice(0,3).filter(Boolean).length;
-const quorum = () => votes() >= 2;
-const api = () => quorum() && online[3];
-const replicas = () => pods[0]+pods[1];
-
-function record(message) {
-  const item = document.createElement('li');
-  item.textContent = message;
-  get('log').prepend(item);
-  if (get('log').children.length > 5) get('log').lastChild.remove();
+const $=id=>document.getElementById(id);
+const base='https://upt-k0s-control.onrender.com';
+let key='', desired, last='', generation=0, sending=false;
+function record(text){
+  const li=document.createElement('li');
+  li.textContent=new Date().toLocaleTimeString()+' · '+text;
+  $('log').prepend(li);
+  if($('log').children.length>8)$('log').lastChild.remove();
 }
-
-function reconcile() {
-  const desired = Number(get('count').value);
-  if (!quorum()) return;
-  const active = [0,1].filter(i => online[i+3]);
-  if (!active.length) return;
-  while (replicas() < desired) {
-    const target = active.reduce((a,b) => pods[a] <= pods[b] ? a : b);
-    pods[target]++;
-  }
-  while (replicas() > desired) pods[pods[0] > pods[1] ? 0 : 1]--;
+function card(id,title,value,ok,detail=''){
+  const el=document.createElement('article');
+  const b=document.createElement('b'),code=document.createElement('code');
+  b.className=ok?'good':'bad';b.textContent=value;code.textContent=detail;
+  el.append(title,b,code);$(id).append(el);
 }
-
-function render() {
-  const stats = [
-    ['Votos etcd', votes()+' / 3',quorum()],
-    ['API por HAProxy',api()?'Disponible':'Sin escritura',api()],
-    ['Réplicas web',replicas()+' / '+get('count').value,replicas()===Number(get('count').value)],
-    ['Web pública',online[3] && replicas()?'Disponible':'Sin acceso',online[3] && replicas()]
-  ];
-  get('stats').innerHTML = stats.map(([label,value,ok]) =>
-    '<div>'+label+'<b class="'+(ok?'good':'bad')+'">'+value+'</b></div>').join('');
-  nodes.forEach((name,i) => {
-    const button = get(name);
-    button.className = online[i]?'':'off';
-    button.setAttribute('aria-pressed',String(!online[i]));
-    const role = i<3?'API · etcd':pods[i-3]+' pods nginx'+(i===3?' · HAProxy':'');
-    button.innerHTML = '<b>'+name+'</b><code>10.203.77.'+addresses[i]+'</code>'+role+
-      '<b class="'+(online[i]?'good':'bad')+'">'+(online[i]?'● Activo':'○ Desconectado')+'</b>';
+function lock(){
+  $('scale').disabled=$('pause').disabled=true;
+}
+async function api(path,data){
+  const r=await fetch(base+path,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:data?JSON.stringify(data):undefined,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(r.status===401)throw Error('Clave incorrecta.');
+  return r.json();
+}
+function show({state:s,fresh,busy,last:result}){
+  lock();
+  $('login').hidden=true;$('exit').hidden=false;
+  $('panel').hidden=!s;
+  if(!s){$('status').textContent='Esperando la primera medición del agente…';return}
+  $('status').textContent=(fresh?'Datos reales · ':'Datos antiguos · controles bloqueados · ')+new Date(s.stamp).toLocaleString();
+  $('panel').classList.toggle('old',!fresh);
+  for(const id of ['stats','control','workers'])$(id).replaceChildren();
+  const n=s.control.filter(Boolean).length;
+  card('stats','API listos',n+' / 3',n===3);
+  card('stats','API por HAProxy',s.api?'Disponible':'Sin respuesta',s.api);
+  card('stats','Réplicas disponibles',s.desired?s.ready+' / '+s.desired:'Sin datos',s.ready===s.desired&&!!s.desired);
+  const http=s.http.filter(x=>x==='200').length;
+  card('stats','Entradas HTTP 200',http+' / 2',http===2);
+  ['huallpa','vilca','bedoya'].forEach((name,i)=>card('control',name,s.control[i]?'● API listo':'○ Sin respuesta',s.control[i]));
+  ['cortez2','vm-debian'].forEach((name,i)=>{
+    const w=s.workers.find(x=>x.name===name);
+    card('workers',name,w?(w.ok?'● Ready':'○ No listo'):'Sin datos',w?.ok,
+      'HTTP '+(s.http[i]||'sin respuesta')+' · '+(w?w.pods.length+' pods':'')+'\n'+(w?.pods.join('\n')||''));
   });
-  get('count').disabled = !api();
-  const info = [quorum()?'etcd conserva la mayoría y admite cambios.':'Sin mayoría, etcd bloquea escrituras. Las réplicas existentes pueden seguir atendiendo tráfico.'];
-  if (!online[3]) info.push('Al caer cortez2 se pierden HAProxy y la entrada pública. vm-debian está detrás de NAT.');
-  if (quorum() && online[3]!==online[4]) info.push('El modelo supone capacidad suficiente para reponer los pods en el trabajador disponible.');
-  if (!online[3] && !online[4]) info.push('No quedan trabajadores para ejecutar nginx.');
-  get('explain').textContent = info.join(' ');
+  if(desired!==s.desired && s.desired)$('count').value=String(s.desired);
+  desired=s.desired;
+  const enabled=fresh&&s.safe&&!busy&&!sending;
+  $('scale').disabled=!enabled;
+  $('pause').disabled=!enabled||s.ready<2;
+  $('notice').textContent=busy?'Solicitud pendiente':s.cooldown?'Recuperación · '+s.cooldown+' s':!enabled?'Operación bloqueada hasta verificar el estado.':s.ready<2?'La pausa requiere dos réplicas disponibles.':'Controles habilitados';
+  if(result&&last!==result.id){last=result.id;record(result.message)}
 }
-
-nodes.forEach((name,i) => {
-  const button = document.createElement('button');
-  button.id = name;
-  get(i<3?'control':'workers').append(button);
-  button.onclick = () => {
-    online[i] = !online[i];
-    if (i>=3 && !online[i]) pods[i-3]=0;
-    reconcile();
-    render();
-    record(name+(online[i]?' volvió al clúster.':' se desconectó.'));
-  };
-});
-get('count').onchange = () => {
-  reconcile();
-  render();
-  record('Deployment web actualizado a '+get('count').value+' réplicas.');
+async function poll(id){
+  try{
+    const response=await api('/status');
+    if(id!==generation)return;
+    show(response);
+  }catch(e){
+    lock();$('panel').classList.add('old');
+    $('status').textContent=e.message==='Clave incorrecta.'?e.message:'Sin conexión. Render puede tardar en iniciar. Reintentando…';
+    if(e.message==='Clave incorrecta.'){$('login').hidden=false;return}
+  }
+  if(id===generation)setTimeout(()=>poll(id),3000);
+}
+$('login').onsubmit=e=>{
+  e.preventDefault();key=$('key').value.trim();$('key').value='';
+  $('status').textContent='Conectando con Render…';poll(++generation);
 };
-get('request').onclick = () => {
-  if (!online[3] || !replicas()) return record('Solicitud fallida. La entrada pública o sus destinos están fuera de servicio.');
-  const worker = next++ % replicas() < pods[0] ? 3 : 4;
-  record('HTTP 200 simulado · cortez2:30080 → Service web → nginx en '+nodes[worker]);
-};
-get('write').onclick = () => record(!online[3]?'HAProxy inaccesible.':quorum()?'Escritura simulada aceptada por etcd.':'Escritura rechazada por falta de quórum.');
-get('reset').onclick = () => {
-  online.fill(true);
-  pods=[1,1];
-  next=0;
-  get('count').value='2';
-  get('log').replaceChildren();
-  render();
-};
-render();
+$('exit').onclick=()=>location.reload();
+async function send(action){
+  const question=action==='pause'?'¿Detener el controlador real de vilca durante unos 30 segundos?':'¿Cambiar prod/web a '+action.slice(-1)+' réplicas reales?';
+  if(!confirm(question))return;
+  sending=true;lock();
+  try{record(await api('/action',{action,desired}))}
+  catch{record('Sin confirmación. Comprueba el estado antes de repetir.')}
+  finally{sending=false}
+}
+$('scale').onclick=()=>send('scale'+$('count').value);
+$('pause').onclick=()=>send('pause');

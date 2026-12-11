@@ -1,29 +1,21 @@
 <!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
+<html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Laboratorio de Kubernetes · UPT</title>
-<link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
-</head>
-<body>
-<header><strong>☸ &nbsp; Kubernetes</strong><span>Sistemas Operativos II · UPT</span><a href="https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/">Documentación ↗</a></header>
-<main>
-<div class="bar"><h1>Alta disponibilidad</h1><button id="reset">↺ Restablecer</button></div>
-<p>Simulación interactiva de los cinco VPS. Selecciona un nodo para desconectarlo o recuperarlo. Los servidores reales siguen funcionando.</p>
-<div id="stats" aria-live="polite"></div>
-<section>
-<h2>Plano de control <small>k0s + etcd</small></h2>
-<div id="control" class="grid"></div>
-<div class="network">WireGuard · 10.203.77.0/24</div>
-<h2>Trabajadores <small>prod / web</small></h2>
-<div id="workers" class="grid"></div>
-</section>
-<section>
-<div class="bar"><h2>Pruebas de clase</h2><label>Réplicas deseadas <select id="count"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label></div>
-<p id="explain" aria-live="polite"></p>
-<button id="request">Probar la web pública</button> <button id="write">Probar escritura por HAProxy</button>
-<ol id="log" aria-live="polite"></ol>
-</section>
-</main></body></html>
+<title>Kubernetes · Operación UPT</title>
+<link rel="stylesheet" href="style.css"><script src="app.js?v=live1" defer></script></head>
+<body><header><strong>☸ Kubernetes</strong><span>Sistemas Operativos II · UPT</span>
+<a href="https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/">Documentación ↗</a></header>
+<main><div class="bar"><h1>Alta disponibilidad</h1><button id="exit" hidden>Cerrar sesión</button></div>
+<form id="login"><h2>Acceso al clúster real</h2><p>Usa tu clave de operador. Se conserva en memoria hasta cerrar o recargar esta pestaña.</p>
+<label>Clave de operador <input id="key" type="password" required autocomplete="current-password"></label>
+<button id="request">Conectar</button></form>
+<p id="status" role="status"></p>
+<div id="panel" hidden>
+<div id="stats"></div>
+<section><h2>Controladores <small>k0s · /readyz</small></h2><div class="grid" id="control"></div>
+<div class="network">WireGuard · HAProxy</div>
+<h2>Trabajadores <small>prod / web · NodePort 30080</small></h2><div id="workers" class="grid"></div></section>
+<section><div class="bar"><h2>Operaciones reales</h2><label>Réplicas <select id="count"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+<button id="scale" disabled>Aplicar réplicas</button><button id="pause" disabled>Pausar vilca · 30 s</button></div>
+<p>La pausa detiene k0scontroller y programa su recuperación en el VPS. El resto del clúster debe estar saludable. Una sola réplica reduce la redundancia.</p>
+<b id="notice"></b><ol id="log" aria-live="polite"></ol></section></div></main></body></html>

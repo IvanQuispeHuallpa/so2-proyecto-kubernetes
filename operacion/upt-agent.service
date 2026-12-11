@@ -1,0 +1,19 @@
+[Unit]
+Description=Panel UPT de disponibilidad
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -B /etc/upt-agent/agent.py
+Restart=always
+RestartSec=5
+StateDirectory=upt-agent
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+
+[Install]
+WantedBy=multi-user.target
