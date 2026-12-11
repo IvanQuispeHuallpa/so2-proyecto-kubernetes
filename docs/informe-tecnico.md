@@ -3,7 +3,7 @@
 **Proyecto:** Alta disponibilidad con Kubernetes sobre cinco VPS Debian  
 **Curso:** Sistemas Operativos II  
 **Docente:** Dr. Renzo Taco Coayla  
-**Integrantes:** Arturo Sebastián Cutipa Flores · Carlos Raúl Jimenez Laura · Milagros Shadu Ludeña Bedoya · Cortez Apaza Sebastian Alejandro · Vilca Barrientos Luis Fernando  
+**Integrantes:** Arturo Sebastián Cutipa Flores · Carlos Raúl Jimenez Laura · Milagros Shadu Ludeña Bedoya · Cortez Apaza Sebastian Alejandro · Vilca Barrientos Luis Fernando · Quispe Huallpa Ivan  
 **Institución:** Universidad Privada de Tacna, Facultad de Ingeniería, Escuela de Ingeniería de Sistemas  
 **Fecha de implementación y evidencias:** 11 de diciembre de 2026  
 **Sitio del proyecto:** <https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/>

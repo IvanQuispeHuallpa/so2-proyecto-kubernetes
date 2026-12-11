@@ -1,0 +1,57 @@
+<mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="675" math="0" shadow="0">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="v0" value="Controles de seguridad" style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=36;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="18" width="1120" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v1" value="Los controles se aplican desde el acceso administrativo hasta el proceso del contenedor." style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="76" width="1120" height="39" as="geometry" />
+    </mxCell>
+    <mxCell id="v2" value="Perímetro" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="134" width="295" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v3" value="Acceso administrativo por HAProxy en cortez2" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=22;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="345" y="134" width="815" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v4" value="Transporte" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="198" width="295" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v5" value="WireGuard entre nodos y TLS para el API" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=22;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="345" y="198" width="815" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v6" value="Identidad" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="262" width="295" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v7" value="Certificados de cliente y autorización RBAC" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=22;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="345" y="262" width="815" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v8" value="Credenciales del pod" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="326" width="295" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v9" value="Montaje automático del token desactivado" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=22;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="345" y="326" width="815" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v10" value="Admisión" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="390" width="295" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v11" value="Perfil restricted en el espacio prod" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=22;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="345" y="390" width="815" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v12" value="Red interna" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="454" width="295" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v13" value="Denegación por defecto con excepciones para DNS y web" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=22;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="345" y="454" width="815" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v14" value="Contenedor" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="518" width="295" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v15" value="UID 101, seccomp y sistema de archivos de solo lectura" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=22;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="345" y="518" width="815" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v16" value="Pruebas negativas: acceso anónimo al API, pod privilegiado y tráfico de salida no autorizado." style="rounded=1;arcSize=12;align=center;fillColor=#173754;strokeColor=none;fontFamily=Arial;fontColor=#FFFFFF;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="592" width="1120" height="62" as="geometry" />
+    </mxCell>
+  </root>
+</mxGraphModel>

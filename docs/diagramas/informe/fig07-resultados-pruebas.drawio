@@ -1,0 +1,60 @@
+<mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="675" math="0" shadow="0">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="v0" value="Resultados de las pruebas" style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=36;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="18" width="1120" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v1" value="Comprobaciones registradas el 11 de diciembre de 2026." style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="76" width="1120" height="39" as="geometry" />
+    </mxCell>
+    <mxCell id="v2" value="Red privada" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="139" width="260" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v3" value="20 de 20" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="312" y="139" width="220" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v4" value="Rutas entre los cinco nodos" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="544" y="139" width="616" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v5" value="Controladores" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="226" width="260" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v6" value="2 de 3" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="312" y="226" width="220" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v7" value="Quórum durante la caída de un controlador" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="544" y="226" width="616" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v8" value="Trabajadores" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="313" width="260" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v9" value="2 Ready" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="312" y="313" width="220" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v10" value="Ambos nodos disponibles al finalizar" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="544" y="313" width="616" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v11" value="Aplicación" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="400" width="260" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v12" value="2 de 2" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="312" y="400" width="220" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v13" value="Una réplica por trabajador en estado estable" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="544" y="400" width="616" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v14" value="Acceso web" style="rounded=1;arcSize=12;align=center;fillColor=#EEF2F6;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="487" width="260" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v15" value="HTTP 200" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="312" y="487" width="220" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v16" value="El servicio respondió durante el drenaje" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=23;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="544" y="487" width="616" height="74" as="geometry" />
+    </mxCell>
+    <mxCell id="v17" value="Las pruebas cubren la pérdida de un controlador y el mantenimiento de un trabajador." style="rounded=1;arcSize=12;align=center;fillColor=#173754;strokeColor=none;fontFamily=Arial;fontColor=#FFFFFF;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="592" width="1120" height="62" as="geometry" />
+    </mxCell>
+  </root>
+</mxGraphModel>
