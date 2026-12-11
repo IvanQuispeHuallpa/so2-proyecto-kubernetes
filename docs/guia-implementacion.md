@@ -6,6 +6,21 @@ Guía de implementación en cinco VPS Linux con K3s, etcd integrado y dos répli
 
 **Orden de trabajo:** prepare los VPS y las reglas de red (1–3), construya el clúster (4–5), guarde el respaldo con su token (7 y 11) y recién entonces realice las pruebas de fallo (6). Use los controles 8–12 para recopilar evidencias.
 
+## Del diseño de la Unidad II al laboratorio actual
+
+La figura 1 del informe (p. 13) separa acceso, control, aplicaciones y servicios de plataforma. La figura 2 (p. 14) distribuye máquinas virtuales entre hosts Proxmox. En esta implementación cada VPS ya es una máquina Linux del proveedor. La figura 4 (p. 21) sirve para identificar qué flujos deben permanecer privados. [Consultar las figuras originales](fuentes/Documento_Tecnico_II_Unidad.pdf#page=13).
+
+| Función y tecnología del diseño | Implementación en cinco VPS | Cómo se comprueba o cuándo se incorpora |
+| --- | --- | --- |
+| Virtualización con Proxmox y segmentación por VLAN | El proveedor aloja cinco VPS conectados por red privada. Sus reglas de red limitan el acceso por origen. | Registrar red, zona y dominio de fallo de cada VPS. |
+| Kubernetes, runtime y etcd | K3s con containerd en los cinco nodos. Solo cp1–cp3 votan en etcd. | Revisar roles de nodo y confirmar una escritura mientras se interviene un servidor. |
+| HAProxy y Keepalived para el API | El procedimiento principal usa un balanceador TCP privado gestionado. Si el proveedor admite una IP privada flotante entre trabajadores, se puede instalar HAProxy y Keepalived en wk1 y wk2. | La variante requiere aprobar la movilidad de la IP y el tráfico VRRP con el proveedor. HAProxy escucharía en esa IP:6443 y apuntaría a los tres cp:6443. Probar conmutación antes de usarla como dirección de registro. |
+| Cilium y políticas de red | Este recorrido instala Flannel VXLAN y el controlador de políticas integrado en K3s. La política del repositorio crea un entorno restringido en prod. | Comprobar tráfico entre pods de agentes distintos. Una instalación con Cilium requiere diseñar el CNI antes de crear el clúster. |
+| MetalLB y Traefik | Se aprovechan Traefik y ServiceLB incluidos en K3s. El Ingress de la sección 9 publica la demo por HTTP privado. | Verificar la ruta por nombre de host. MetalLB requeriría un rango de IP anunciado por la red del proveedor y desactivar ServiceLB. |
+| Longhorn y CloudNativePG | La demo web carece de estado. Estos componentes corresponden a una ampliación para volúmenes replicados y PostgreSQL. | Antes de instalarlos, dimensionar disco, memoria y dominios de fallo. Dos agentes solo ofrecen dos ubicaciones independientes para réplicas de datos. |
+| Prometheus, Grafana y Loki | La aceptación inicial usa sondas HTTP, eventos y registros. | Para mantener históricos, dimensionar almacenamiento y retención e incorporar métricas y registros. |
+| Velero y MinIO | El laboratorio respalda etcd y conserva la copia externa junto con un mecanismo separado para recuperar el token. | Para aplicaciones con datos, incorporar respaldo de recursos y volúmenes y validar una restauración independiente de la copia de etcd. |
+
 ## 1. Topología y recursos
 
 En el panel del proveedor cree primero una red privada y cinco instancias Linux con systemd en esa red. Seleccione SSD, inyecte su clave SSH y asigne cp1, cp2, cp3, wk1 y wk2 como nombres. Asocie las reglas de red descritas a continuación antes del arranque de K3s. Anote para cada instancia el identificador, zona, IP de gestión, IP privada y dispositivo de disco. Valide el acceso por SSH y sudo antes de continuar.
@@ -225,6 +240,30 @@ k3s kubectl exec prueba-red -- nslookup web.default.svc.cluster.local
 k3s kubectl exec prueba-red -- wget -S -O /dev/null http://web
 k3s kubectl delete pod prueba-red
 ```
+
+### Publicar la demo con Traefik en la red privada
+
+Ejecute en cp1 después de comprobar los endpoints de web. El ejemplo usa el namespace default y el nombre de prueba web.lab.test. Mantenga TCP 80 accesible únicamente desde la red de prueba. Verifique que el IngressClass traefik exista, que el controlador esté disponible y que el pod de ServiceLB esté listo en el nodo elegido. Si esos componentes están deshabilitados, complete primero su instalación o utilice la prueba interna del Service.
+
+```bash
+k3s kubectl get ingressclass traefik
+k3s kubectl -n kube-system rollout status deploy/traefik --timeout=180s
+k3s kubectl -n kube-system get pods -o wide
+k3s kubectl -n default create ingress web-lab --class=traefik \
+  --rule='web.lab.test/*=web:80' --dry-run=client -o yaml | k3s kubectl apply -f -
+k3s kubectl -n default describe ingress web-lab
+```
+
+Desde un cliente con ruta privada hacia un VPS que aloje un pod listo de svclb-traefik, use su IP en esta prueba. La opción --resolve envía la cabecera Host correcta sin modificar el DNS del cliente.
+
+```bash
+read -rp "IP privada del nodo de entrada: " ENTRADA
+curl --resolve "web.lab.test:80:${ENTRADA}" -i http://web.lab.test/
+```
+
+Resultado esperado: HTTP 200 y respuesta de nginx. Repita con una segunda IP que tenga un pod de ServiceLB listo. Si hay 404, revise host, ruta y clase del Ingress. Si no se establece la conexión TCP, revise reglas privadas, puerto 80 y ubicación de ServiceLB. Esta prueba usa HTTP dentro de la red privada. Para acceso público se necesita un dominio propio, un certificado TLS y una política de entrada definida.
+
+[Servicios de red y Traefik en K3s](https://docs.k3s.io/networking/networking-services)
 
 ## 10. Acceso estable y prueba del balanceador
 
