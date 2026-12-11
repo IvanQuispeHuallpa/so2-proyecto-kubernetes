@@ -15,6 +15,8 @@ Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. Los infor
 
 [Presentación en PowerPoint](docs/Presentacion.pptx) · [Biblioteca de 80 PDF](docs/referencias/)
 
+[Guía de implementación en cinco VPS](docs/guia-implementacion.md)
+
 ## Archivos técnicos
 
 - [Aplicación de demostración](kubernetes/demo.yaml) con dos réplicas y un servicio HTTP.
