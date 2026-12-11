@@ -1,0 +1,48 @@
+<mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="675" math="0" shadow="0">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="v0" value="Respaldo y recuperación" style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=36;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="18" width="1120" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v1" value="La restauración de prueba se realizó en un directorio aislado de vilca." style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="76" width="1120" height="39" as="geometry" />
+    </mxCell>
+    <mxCell id="v2" value="Clúster operativo&#10;etcd y PKI" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=24;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="152" width="333" height="127" as="geometry" />
+    </mxCell>
+    <mxCell id="v3" value="k0s backup&#10;Archivo de respaldo" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=24;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="433" y="152" width="333" height="127" as="geometry" />
+    </mxCell>
+    <mxCell id="v4" value="Validar el archivo&#10;Antes de restaurar" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=24;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="826" y="152" width="333" height="127" as="geometry" />
+    </mxCell>
+    <mxCell id="v5" value="Reiniciar vilca&#10;3 miembros de etcd" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=24;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="394" width="333" height="137" as="geometry" />
+    </mxCell>
+    <mxCell id="v6" value="Comprobar contenido&#10;PKI, etcd y k0s.yaml" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=24;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="433" y="394" width="333" height="137" as="geometry" />
+    </mxCell>
+    <mxCell id="v7" value="k0s restore&#10;Directorio aislado" style="rounded=1;arcSize=12;align=center;fillColor=#FFF0D4;strokeColor=none;fontFamily=Arial;fontColor=#844609;fontSize=24;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="826" y="394" width="333" height="137" as="geometry" />
+    </mxCell>
+    <mxCell id="ev2v3" edge="1" parent="1" source="v2" target="v3" style="strokeColor=#577F99;strokeWidth=2;endArrow=block;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev3v4" edge="1" parent="1" source="v3" target="v4" style="strokeColor=#577F99;strokeWidth=2;endArrow=block;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev4v7" edge="1" parent="1" source="v4" target="v7" style="strokeColor=#577F99;strokeWidth=2;endArrow=block;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev7v6" edge="1" parent="1" source="v7" target="v6" style="strokeColor=#577F99;strokeWidth=2;endArrow=block;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev6v5" edge="1" parent="1" source="v6" target="v5" style="strokeColor=#577F99;strokeWidth=2;endArrow=block;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="v8" value="El ensayo conservó los datos de producción. Queda pendiente probar la recuperación total en laboratorio." style="rounded=1;arcSize=12;align=center;fillColor=#173754;strokeColor=none;fontFamily=Arial;fontColor=#FFFFFF;fontSize=21;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="592" width="1120" height="62" as="geometry" />
+    </mxCell>
+  </root>
+</mxGraphModel>

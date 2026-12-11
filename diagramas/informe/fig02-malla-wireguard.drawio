@@ -1,0 +1,60 @@
+<mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="675" math="0" shadow="0">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="v0" value="Malla privada WireGuard" style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=36;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="18" width="1120" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="v1" value="Cada par de servidores dispone de un enlace cifrado directo por wg0." style="text;align=left;strokeColor=none;fontFamily=Arial;fontColor=#263F56;fontSize=23;fontStyle=0;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="76" width="1120" height="39" as="geometry" />
+    </mxCell>
+    <mxCell id="v2" value="huallpa&#10;10.203.77.11" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="475" y="132" width="250" height="84" as="geometry" />
+    </mxCell>
+    <mxCell id="v3" value="vilca&#10;10.203.77.12" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="42" y="250" width="250" height="84" as="geometry" />
+    </mxCell>
+    <mxCell id="v4" value="bedoya&#10;10.203.77.13" style="rounded=1;arcSize=12;align=center;fillColor=#DDEDFB;strokeColor=none;fontFamily=Arial;fontColor=#154F83;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="902" y="250" width="250" height="84" as="geometry" />
+    </mxCell>
+    <mxCell id="v5" value="cortez2&#10;10.203.77.21" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="213" y="481" width="250" height="84" as="geometry" />
+    </mxCell>
+    <mxCell id="v6" value="vm-debian · NAT&#10;10.203.77.22" style="rounded=1;arcSize=12;align=center;fillColor=#D8F3EC;strokeColor=none;fontFamily=Arial;fontColor=#095D53;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="737" y="481" width="250" height="84" as="geometry" />
+    </mxCell>
+    <mxCell id="ev2v3" edge="1" parent="1" source="v2" target="v3" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev2v4" edge="1" parent="1" source="v2" target="v4" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev2v5" edge="1" parent="1" source="v2" target="v5" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev2v6" edge="1" parent="1" source="v2" target="v6" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev3v4" edge="1" parent="1" source="v3" target="v4" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev3v5" edge="1" parent="1" source="v3" target="v5" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev3v6" edge="1" parent="1" source="v3" target="v6" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev4v5" edge="1" parent="1" source="v4" target="v5" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev4v6" edge="1" parent="1" source="v4" target="v6" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="ev5v6" edge="1" parent="1" source="v5" target="v6" style="strokeColor=#577F99;strokeWidth=2;endArrow=none;">
+      <mxGeometry relative="1" as="geometry" />
+    </mxCell>
+    <mxCell id="v7" value="10 enlaces entre pares  ·  20 rutas probadas en ambos sentidos  ·  UDP 51820" style="rounded=1;arcSize=12;align=center;fillColor=#173754;strokeColor=none;fontFamily=Arial;fontColor=#FFFFFF;fontSize=22;fontStyle=1;verticalAlign=middle;whiteSpace=wrap;html=0;" parent="1" vertex="1">
+      <mxGeometry x="40" y="592" width="1120" height="62" as="geometry" />
+    </mxCell>
+  </root>
+</mxGraphModel>
