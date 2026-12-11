@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laboratorio de Kubernetes · UPT</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header><strong>☸ &nbsp; Kubernetes</strong><span>Sistemas Operativos II · UPT</span><a href="https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/">Documentación ↗</a></header>
+<main>
+<div class="bar"><h1>Alta disponibilidad</h1><button id="reset">↺ Restablecer</button></div>
+<p>Simulación interactiva de los cinco VPS. Selecciona un nodo para desconectarlo o recuperarlo. Los servidores reales siguen funcionando.</p>
+<div id="stats" aria-live="polite"></div>
+<section>
+<h2>Plano de control <small>k0s + etcd</small></h2>
+<div id="control" class="grid"></div>
+<div class="network">WireGuard · 10.203.77.0/24</div>
+<h2>Trabajadores <small>prod / web</small></h2>
+<div id="workers" class="grid"></div>
+</section>
+<section>
+<div class="bar"><h2>Pruebas de clase</h2><label>Réplicas deseadas <select id="count"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label></div>
+<p id="explain" aria-live="polite"></p>
+<button id="request">Probar la web pública</button> <button id="write">Probar escritura por HAProxy</button>
+<ol id="log" aria-live="polite"></ol>
+</section>
+</main></body></html>
