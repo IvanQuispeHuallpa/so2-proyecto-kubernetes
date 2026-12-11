@@ -1,0 +1,119 @@
+apiVersion: k0sctl.k0sproject.io/v1beta1
+kind: Cluster
+metadata:
+  name: so2-ha-lab
+  user: admin
+spec:
+  k0s:
+    version: v1.37.3+k0s.0
+    config:
+      apiVersion: k0s.k0sproject.io/v1beta1
+      kind: ClusterConfig
+      metadata:
+        name: so2-ha-lab
+      spec:
+        api:
+          # Sin externalAddress: se usa balanceo local en cada nodo (NLLB).
+          sans:
+            - 10.203.77.11
+            - 10.203.77.12
+            - 10.203.77.13
+            - 10.203.77.21
+            - 127.0.0.1
+            # En el despliegue real se añadieron también las IP públicas de los
+            # cinco nodos para que HAProxy validara el certificado TLS.
+            # Se omiten aquí para no publicar direcciones de los servidores;
+            # cada instalación debe agregar las suyas antes de aplicar.
+        storage:
+          type: etcd
+        network:
+          # vm-debian aloja poste.io y ya usa :8080; kube-router necesita otro puerto.
+          kuberouter:
+            metricsPort: 8099
+          nodeLocalLoadBalancing:
+            enabled: true
+            type: EnvoyProxy
+        telemetry:
+          enabled: false
+        workerProfiles:
+          - name: lab-swap
+            values:
+              failSwapOn: false
+              memorySwap:
+                swapBehavior: LimitedSwap
+  hosts:
+    - role: controller
+      ssh:
+        address: 10.203.77.11
+        user: root
+        port: 22
+        keyPath: /root/.ssh/id_k0s
+      privateAddress: 10.203.77.11
+      k0s:
+        config:
+          spec:
+            api:
+              address: 10.203.77.11
+            storage:
+              etcd:
+                peerAddress: 10.203.77.11
+    - role: controller
+      ssh:
+        address: 10.203.77.12
+        user: root
+        port: 22
+        keyPath: /root/.ssh/id_k0s
+      privateAddress: 10.203.77.12
+      k0s:
+        config:
+          spec:
+            api:
+              address: 10.203.77.12
+            storage:
+              etcd:
+                peerAddress: 10.203.77.12
+    - role: controller
+      ssh:
+        address: 10.203.77.13
+        user: root
+        port: 22
+        keyPath: /root/.ssh/id_k0s
+      privateAddress: 10.203.77.13
+      k0s:
+        config:
+          spec:
+            api:
+              address: 10.203.77.13
+            storage:
+              etcd:
+                peerAddress: 10.203.77.13
+    - role: worker
+      ssh:
+        address: 10.203.77.21
+        user: root
+        port: 22
+        keyPath: /root/.ssh/id_k0s
+      privateAddress: 10.203.77.21
+      profile: lab-swap
+      labels:
+        apply:
+          - rol=aplicacion
+      installFlags:
+        - --kubelet-extra-args=--node-ip=10.203.77.21
+    - role: worker
+      ssh:
+        address: 10.203.77.22
+        user: carlos
+        port: 22
+        keyPath: /root/.ssh/id_k0s
+      privateAddress: 10.203.77.22
+      profile: lab-swap
+      labels:
+        apply:
+          - rol=aplicacion
+      installFlags:
+        - --kubelet-extra-args=--node-ip=10.203.77.22
+  options:
+    concurrency:
+      limit: 2
+      workerDisruptionPercent: 50

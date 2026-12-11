@@ -1,340 +1,540 @@
-# Alta disponibilidad con Kubernetes
+# Alta disponibilidad con Kubernetes en cinco VPS
 
-Guía de implementación en cinco VPS Linux con K3s, etcd integrado y dos réplicas de la aplicación web. Ejecute cada bloque en el nodo indicado. Las direcciones privadas son ejemplos.
+Guía de implementación real del proyecto de Sistemas Operativos II. El clúster se construyó y se probó el **11 de diciembre de 2026** sobre cinco VPS Debian del proveedor, con **k0s v1.37.3+k0s.0**, tres controladores con etcd, dos trabajadores y una malla privada **WireGuard** para todo el tráfico del clúster.
 
-**Distribución:** cp1, cp2 y cp3 mantienen el plano de control. wk1 y wk2 ejecutan la aplicación. Para acceso transparente ante la caída de un servidor, prepare el balanceador privado de la sección 10 antes de instalar.
+> Las direcciones públicas y las credenciales de los VPS **no se versionan**. Están en `VPS_IPs.txt`, incluido en `.git/info/exclude`. En esta guía se usan las direcciones privadas de la malla WireGuard (`10.203.77.0/24`), que son las que emplea el clúster.
 
-**Orden de trabajo:** prepare los VPS y las reglas de red (1–3), construya el clúster (4–5), guarde el respaldo con su token (7 y 11) y recién entonces realice las pruebas de fallo (6). Use los controles 8–12 para recopilar evidencias.
+## 1. Arquitectura implementada
 
-## Del diseño de la Unidad II al laboratorio actual
+| Nodo | Rol | IP WireGuard | Etiquetas | Servicios del host que se conservaron |
+| --- | --- | --- | --- | --- |
+| `huallpa` | Controlador 1 + etcd | `10.203.77.11` | — | MariaDB, Apache, Docker |
+| `vilca` | Controlador 2 + etcd | `10.203.77.12` | — | poste.io |
+| `bedoya` | Controlador 3 + etcd | `10.203.77.13` | — | MariaDB, Squid, Docker |
+| `cortez2` | Trabajador | `10.203.77.21` | `rol=aplicacion` | HAProxy (API), MariaDB, Apache, Docker |
+| `vm-debian` | Trabajador (detrás de NAT) | `10.203.77.22` | `rol=aplicacion` | poste.io |
 
-La figura 1 del informe (p. 13) separa acceso, control, aplicaciones y servicios de plataforma. La figura 2 (p. 14) distribuye máquinas virtuales entre hosts Proxmox. En esta implementación cada VPS ya es una máquina Linux del proveedor. La figura 4 (p. 21) sirve para identificar qué flujos deben permanecer privados. [Consultar las figuras originales](fuentes/Documento_Tecnico_II_Unidad.pdf#page=13).
+Flujo de acceso y de datos:
 
-| Función y tecnología del diseño | Implementación en cinco VPS | Cómo se comprueba o cuándo se incorpora |
+```text
+Administrador
+    │  https://IP_PUBLICA_CORTEZ2:6443  (y https://10.203.77.21:6443)
+    ▼
+HAProxy en cortez2  ──TCP──▶  10.203.77.11:6443 (NLLB)
+    │                         10.203.77.12:6443 (NLLB)
+    │                         10.203.77.13:6443 (NLLB)
+    ▼
+k0s: 3 controladores (API + scheduler + controller-manager + etcd)
+     2 trabajadores (kubelet + containerd + kube-router)
+     Pods 10.244.0.0/16, Services 10.96.0.0/12
+     Tráfico entre nodos y pods por wg0
+```
+
+Decisiones clave:
+
+- **k0s** porque ya estaba instalado en cuatro de los cinco VPS y permite un clúster con etcd integrado sin kubeadm.
+- **Tres controladores** para mantener quórum de etcd (2 de 3) ante la caída de un nodo.
+- **WireGuard en malla completa** para que el API, etcd y el tráfico entre pods viajen cifrados por Internet, sin depender de una red privada del proveedor (que no existe entre estos VPS).
+- **Node-local load balancing (NLLB)** de k0s: cada nodo escucha en `:6443` y reparte las conexiones entre los tres API servers. Esto evita que un kubeconfig apunte a un único controlador.
+- **HAProxy en cortez2** como punto de entrada administrativo estable, con comprobación de salud de los tres controladores.
+- **kube-router** (CNI incluido en k0s) con rutas directas a través de `wg0`.
+- **Pod Security Admission `restricted`** y **NetworkPolicy de denegación por defecto** en el namespace `prod`.
+
+## 2. Desviaciones respecto del diseño de la Unidad II
+
+| Diseño original (Unidad II) | Implementación final | Motivo |
 | --- | --- | --- |
-| Virtualización con Proxmox y segmentación por VLAN | El proveedor aloja cinco VPS conectados por red privada. Sus reglas de red limitan el acceso por origen. | Registrar red, zona y dominio de fallo de cada VPS. |
-| Kubernetes, runtime y etcd | K3s con containerd en los cinco nodos. Solo cp1–cp3 votan en etcd. | Revisar roles de nodo y confirmar una escritura mientras se interviene un servidor. |
-| HAProxy y Keepalived para el API | El procedimiento principal usa un balanceador TCP privado gestionado. Si el proveedor admite una IP privada flotante entre trabajadores, se puede instalar HAProxy y Keepalived en wk1 y wk2. | La variante requiere aprobar la movilidad de la IP y el tráfico VRRP con el proveedor. HAProxy escucharía en esa IP:6443 y apuntaría a los tres cp:6443. Probar conmutación antes de usarla como dirección de registro. |
-| Cilium y políticas de red | Este recorrido instala Flannel VXLAN y el controlador de políticas integrado en K3s. La política del repositorio crea un entorno restringido en prod. | Comprobar tráfico entre pods de agentes distintos. Una instalación con Cilium requiere diseñar el CNI antes de crear el clúster. |
-| MetalLB y Traefik | Se aprovechan Traefik y ServiceLB incluidos en K3s. El Ingress de la sección 9 publica la demo por HTTP privado. | Verificar la ruta por nombre de host. MetalLB requeriría un rango de IP anunciado por la red del proveedor y desactivar ServiceLB. |
-| Longhorn y CloudNativePG | La demo web carece de estado. Estos componentes corresponden a una ampliación para volúmenes replicados y PostgreSQL. | Antes de instalarlos, dimensionar disco, memoria y dominios de fallo. Dos agentes solo ofrecen dos ubicaciones independientes para réplicas de datos. |
-| Prometheus, Grafana y Loki | La aceptación inicial usa sondas HTTP, eventos y registros. | Para mantener históricos, dimensionar almacenamiento y retención e incorporar métricas y registros. |
-| Velero y MinIO | El laboratorio respalda etcd y conserva la copia externa junto con un mecanismo separado para recuperar el token. | Para aplicaciones con datos, incorporar respaldo de recursos y volúmenes y validar una restauración independiente de la copia de etcd. |
+| Proxmox + VLAN | Cinco VPS del proveedor + WireGuard | No hay red privada L2 entre los VPS; WireGuard ofrece un plano privado cifrado. |
+| kubeadm | k0s | Menos componentes manuales, etcd integrado y binario único ya instalado. |
+| K3s + Flannel VXLAN | k0s + kube-router | k0s era la base disponible; se evita VXLAN sobre Internet usando rutas directas por WireGuard. |
+| HAProxy + Keepalived con VIP | NLLB + HAProxy sin VIP | La VIP flotante requiere una red L2 compartida que el proveedor no ofrece. |
+| Cilium + políticas | kube-router + NetworkPolicy | Menor consumo en VPS de 1 vCPU; las políticas estándar de Kubernetes son suficientes para la demo. |
+| Traefik + ServiceLB | Service `NodePort` 30080 | k0s no incluye Traefik; NodePort demuestra la publicación sin agregar un ingress controller. |
+| Longhorn, CloudNativePG, Prometheus, Loki, Velero | Fuera del alcance de esta entrega | Los VPS tienen 1 vCPU y 1–2 GB de RAM; se documenta como ampliación. Se implementó respaldo de etcd con `k0s backup`. |
+| 2 vCPU / 2 GB por nodo | 1 vCPU / ~1–2 GB, con swap adicional | Es el hardware contratado. Se agregó swap y perfiles de kubelet con `failSwapOn: false`. |
 
-## 1. Topología y recursos
+## 3. Preparación de los hosts
 
-En el panel del proveedor cree primero una red privada y cinco instancias Linux con systemd en esa red. Seleccione SSD, inyecte su clave SSH y asigne cp1, cp2, cp3, wk1 y wk2 como nombres. Asocie las reglas de red descritas a continuación antes del arranque de K3s. Anote para cada instancia el identificador, zona, IP de gestión, IP privada y dispositivo de disco. Valide el acceso por SSH y sudo antes de continuar.
+Sistema base: Debian 12/13, systemd, acceso SSH con `sudo`. Los servicios previos (correo, web, MariaDB, Docker) **no se detuvieron ni modificaron**.
 
-La figura 2 separa el balanceo, el control y las cargas entre hosts físicos. En el laboratorio, cp1, cp2 y cp3 ejecutan K3s server y etcd. wk1 y wk2 ejecutan K3s agent. Solicite dominios de fallo diferentes al proveedor y registre cuáles corresponden a cada nodo.
+### 3.1 Swap para nodos pequeños
 
-[Figura 2. Despliegue del diseño original (PDF, página 14)](fuentes/Documento_Tecnico_II_Unidad.pdf#page=14)
-
-Use Linux de 64 bits con systemd, discos SSD y red privada entre los cinco VPS. Reserve por servidor al menos 2 vCPU y 2 GB RAM para K3s, con margen adicional para el sistema. Dimensione los agentes según las aplicaciones. Registre RAM, CPU, disco, versión de Linux e IP antes de instalar.
-
-## 2. Red y acceso administrativo
-
-Direcciones de ejemplo en una red privada /24: cp1 .11, cp2 .12, cp3 .13, wk1 .21 y wk2 .22, bajo 10.20.0.0/24. Sustituya estas direcciones en todos los comandos. Evite solapar la red privada con las redes predeterminadas de pods 10.42.0.0/16 y servicios 10.43.0.0/16.
-
-La figura 4 distingue gestión, tráfico de nodos y almacenamiento. En los VPS use la red privada del proveedor y sus reglas de entrada. Permita SSH TCP 22 solo desde administración, TCP 6443 hacia los servidores desde nodos y administración, TCP 2379–2380 solo entre servidores y TCP 10250 y UDP 8472 entre las cinco IP privadas. Mantenga VXLAN fuera de Internet.
-
-Para un punto de acceso estable configure un balanceador TCP privado del proveedor en el puerto 6443 con los tres servidores como destinos y comprobación de salud. Use su nombre DNS como API en los comandos. Sin balanceador, use inicialmente la IP de cp1 y registre las otras IP para acceso directo durante mantenimiento.
-
-## 3. Preparación de cada VPS
-
-Ejecute todos los bloques de instalación en una sesión root con Bash. Asigne a cada host su nombre y su IP privada real. Identifique la interfaz que alcanza otro nodo privado y confirme sincronización horaria, espacio y acceso HTTPS al instalador y al registro de imágenes.
+Los trabajadores tienen poca memoria (cortez2 ~960 MB, vm-debian ~900 MB). Se creó swap adicional y se ajustó la tendencia a usarlo:
 
 ```bash
-read -rp "Nombre único de este nodo (cp1/cp2/cp3/wk1/wk2): " NODO
-hostnamectl set-hostname "$NODO"
-ip -br addr
-ip route get 10.20.0.12   # usar otro nodo privado
-timedatectl status
-df -h /var
-free -h
-nproc
+sudo fallocate -l 1G /swapfile-so2 || sudo dd if=/dev/zero of=/swapfile-so2 bs=1M count=1024 status=none
+sudo chmod 600 /swapfile-so2
+sudo mkswap /swapfile-so2
+sudo swapon /swapfile-so2
+echo '/swapfile-so2 none swap sw 0 0' | sudo tee -a /etc/fstab
+echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-so2.conf
+sudo sysctl -q vm.swappiness=10
+free -m
 ```
 
-Seleccione una versión publicada de K3s con el mismo valor en los cinco nodos. Descargue y revise el instalador antes de ejecutarlo. En Bash, introduzca los valores del nodo actual:
+En cortez2 se añadieron 2 GB; en huallpa, vilca y bedoya 1 GB. vm-debian ya tenía 2 GB de swap. k0s acepta swap en los trabajadores mediante un perfil de kubelet (sección 5).
+
+### 3.2 WireGuard y k0s
 
 ```bash
-read -rp "Versión exacta K3s (v…+k3s…): " INSTALL_K3S_VERSION
-export INSTALL_K3S_VERSION
-read -rp "IP privada local: " NODE_IP
-read -rp "Interfaz privada: " IFACE
-read -rp "DNS o IP privada de acceso al API: " API
-curl -fsSLo /root/install-k3s.sh https://get.k3s.io
-less /root/install-k3s.sh
+sudo apt-get update -qq
+sudo apt-get install -y -qq wireguard-tools
+command -v wg && command -v wg-quick
+
+# k0s (misma versión en los cinco nodos)
+curl -sSLf -o /usr/local/bin/k0s \
+  'https://github.com/k0sproject/k0s/releases/download/v1.37.3%2Bk0s.0/k0s-v1.37.3+k0s.0-amd64'
+sudo chmod +x /usr/local/bin/k0s
+k0s version
+
+# k0sctl solo en el nodo administrativo (huallpa)
+curl -sSLf -o /usr/local/bin/k0sctl \
+  https://github.com/k0sproject/k0sctl/releases/latest/download/k0sctl-linux-amd64
+sudo chmod +x /usr/local/bin/k0sctl
+k0sctl version
 ```
 
-## 4. Construcción del plano de control
+### 3.3 Acceso por clave entre nodos
 
-En cp1 inicialice una sola vez el clúster etcd. Use los mismos parámetros de red y el mismo nombre de acceso al API en los tres servidores.
+`k0sctl` se conecta por SSH a los cinco hosts. Se generó una clave en huallpa y se distribuyó la parte pública:
 
 ```bash
-sh /root/install-k3s.sh server --cluster-init \
-  --node-ip "$NODE_IP" --advertise-address "$NODE_IP" \
-  --flannel-iface "$IFACE" --tls-san "$API"
-systemctl is-active k3s
-k3s kubectl get nodes -o wide
+ssh-keygen -t ed25519 -N '' -C so2-lab-bootstrap -f /root/.ssh/id_k0s
+# Copiar /root/.ssh/id_k0s.pub a authorized_keys de root en los cuatro nodos restantes.
+# En vm-debian el acceso es con el usuario carlos:
+echo 'carlos ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-k0sctl-lab
+sudo chmod 440 /etc/sudoers.d/90-k0sctl-lab
+sudo visudo -cf /etc/sudoers.d/90-k0sctl-lab
 ```
 
-Obtenga como administrador el token de /var/lib/rancher/k3s/server/token de cp1 mediante un canal privado. En cp2 y después en cp3, introduzca ese valor sin eco y únase por la IP de cp1. No incluya el token en evidencias.
+Comprobación:
 
 ```bash
-read -rsp "Token de unión: " K3S_TOKEN; echo
-export K3S_TOKEN
-sh /root/install-k3s.sh server --server https://10.20.0.11:6443 \
-  --node-ip "$NODE_IP" --advertise-address "$NODE_IP" \
-  --flannel-iface "$IFACE" --tls-san "$API"
-unset K3S_TOKEN
-k3s kubectl get nodes -o wide
+ssh -i /root/.ssh/id_k0s root@10.203.77.12 hostname
+ssh -i /root/.ssh/id_k0s carlos@10.203.77.22 'sudo -n hostname'
 ```
 
-Antes de añadir agentes, confirme tres nodos Ready con los roles de servidor y etcd. Si falla la unión, revise versión, reloj, conectividad, token y journalctl -u k3s -n 80.
+### 3.4 Firewall
 
-## 5. Agentes y aplicación de prueba
-
-En wk1 y wk2 complete la preparación de la sección 3 e introduzca el token de unión. API debe resolver y responder desde ambos agentes.
+En los hosts con `ufw` (huallpa y bedoya) se permitieron únicamente los puertos necesarios. En vilca, cortez2 y vm-debian la política de entrada ya era permisiva y no se añadieron reglas que afectaran los servicios existentes.
 
 ```bash
-read -rsp "Token de unión: " K3S_TOKEN; echo
-export K3S_TOKEN
-sh /root/install-k3s.sh agent --server "https://${API}:6443" \
-  --node-ip "$NODE_IP" --flannel-iface "$IFACE"
-unset K3S_TOKEN
-systemctl is-active k3s-agent
+ufw allow 51820/udp
+for p in 6443 9443 2379 2380 8132 10250; do
+  ufw allow from 10.203.77.0/24 to any port "$p" proto tcp
+done
+ufw allow 30080/tcp
+ufw status
 ```
 
-En cp1, con Git instalado, descargue el manifiesto del proyecto y despliegue la demo en default. La política de seguridad del repositorio corresponde al namespace prod.
+> Los puertos del clúster se abren **solo al rango WireGuard**. Nunca se exponen 2379/2380/10250 a Internet. El API se publica por HAProxy únicamente en cortez2.
 
-```bash
-git clone https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes.git
-cd so2-proyecto-kubernetes
-k3s kubectl label nodes wk1 wk2 rol=aplicacion --overwrite
-k3s kubectl apply -n default -f kubernetes/demo.yaml
-k3s kubectl rollout status -n default deployment/web --timeout=180s
-k3s kubectl get nodes -o wide
-k3s kubectl get pods -n default -l app=web -o wide
-```
+## 4. Malla WireGuard
 
-Compruebe dos réplicas Ready en trabajadores distintos. El servicio es ClusterIP. Para la prueba local abra dos terminales en el mismo servidor:
+### 4.1 Direcciones
 
-```bash
-k3s kubectl port-forward -n default service/web 8080:80
-# Segunda terminal
-curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080
-```
-
-## 6. Aceptación y pruebas de continuidad
-
-Registre fecha UTC, versión, nodos, pods y endpoints antes y después de cada prueba. Conserve los registros depurados junto al identificador de la ejecución. Un port-forward depende del pod seleccionado y debe restablecerse si ese pod desaparece.
-
-Para medir el servicio desde dentro del clúster, abra una sesión de prueba con el siguiente comando. Deje correr el bucle mientras otro operador realiza una única intervención. Anote el nodo del cliente para distinguir su propia caída.
-
-```bash
-k3s kubectl run sonda --image=busybox:1.36 --restart=Never -- \
-  sh -c 'while true; do date -u; wget -q -T 2 -O /dev/null http://web && echo OK || echo FALLO; sleep 1; done'
-k3s kubectl get pod sonda -o wide
-k3s kubectl logs -f sonda
-```
-
-En una ventana autorizada y con los tres servidores sanos, detenga k3s en un solo servidor. Desde otro servidor confirme la capacidad de escribir creando un ConfigMap de prueba. Arranque el servicio intervenido y espere tres servidores Ready antes de otro ensayo.
-
-**En el servidor que se va a detener:**
-
-```bash
-systemctl stop k3s
-```
-
-**Desde otro servidor sano:**
-
-```bash
-k3s kubectl create configmap prueba-quorum --from-literal=estado=ok
-k3s kubectl get configmap prueba-quorum
-k3s kubectl delete configmap prueba-quorum
-```
-
-**En el servidor detenido:**
-
-```bash
-systemctl start k3s
-```
-
-Para mantenimiento de un agente, ejecute cordon, luego drain con --ignore-daemonsets en un trabajador del laboratorio. Revise eventos si la evacuación queda bloqueada. Verifique pods, endpoints y lecturas de la sonda. Al terminar ejecute uncordon sobre el mismo nodo. Criterios: escritura aceptada con dos servidores, peticiones registradas y recuperación de cinco nodos Ready.
-
-Comandos de mantenimiento para wk1. Use un trabajador del laboratorio sin datos locales que deban preservarse. El drenaje puede dejar una réplica en espera por falta de capacidad.
-
-```bash
-k3s kubectl cordon wk1
-k3s kubectl drain wk1 --ignore-daemonsets --timeout=180s
-k3s kubectl get pods -o wide
-k3s kubectl uncordon wk1
-k3s kubectl get nodes
-k3s kubectl delete pod sonda
-```
-
-## 7. Respaldo, recuperación y diagnóstico
-
-Guarde un snapshot antes de intervenir. Copie el archivo generado y el token de servidor a almacenamiento cifrado externo. El snapshot de etcd contiene el estado del clúster. Los volúmenes de aplicaciones requieren su propio respaldo.
-
-```bash
-k3s etcd-snapshot save --name antes-mantenimiento
-k3s etcd-snapshot ls
-ls -lh /var/lib/rancher/k3s/server/db/snapshots/
-```
-
-Ensaye restauración en una red aislada con la misma versión, el token original, la configuración del servidor y una copia verificada del snapshot. Detenga K3s en los servidores de ese entorno. En el primer servidor ejecute la restauración y reinicie el servicio.
-
-```bash
-k3s server --cluster-reset --cluster-reset-restore-path=/ruta/snapshot
-systemctl start k3s
-```
-
-En los otros servidores del ensayo conserve una copia de su directorio de base de datos y retírelo de la ruta activa con K3s detenido antes de reincorporarlos, siguiendo el procedimiento oficial. Compruebe nodos, recursos y lecturas de la aplicación. Registre la hora del snapshot, de la restauración y de la primera petición correcta.
-
-Si una réplica queda Pending, examine describe pod y las etiquetas de wk1/wk2. Si aparece ImagePullBackOff, revise DNS y salida al registro. Para Service sin respuesta compruebe endpointslices y readiness. Ante errores de certificado revise el nombre de acceso y tls-san.
-
-```bash
-k3s kubectl get events -A --sort-by=.lastTimestamp
-k3s kubectl get endpointslices -l kubernetes.io/service-name=web
-journalctl -u k3s-agent -n 80 --no-pager
-```
-
-## 8. Inventario y comprobación de rutas
-
-| Nodo | IP privada de ejemplo | Servicios | Etiqueta de trabajo |
-| --- | --- | --- | --- |
-| cp1 | 10.20.0.11 | K3s server y etcd inicial | Sin rol=aplicacion |
-| cp2 | 10.20.0.12 | K3s server y etcd | Sin rol=aplicacion |
-| cp3 | 10.20.0.13 | K3s server y etcd | Sin rol=aplicacion |
-| wk1 | 10.20.0.21 | K3s agent | rol=aplicacion |
-| wk2 | 10.20.0.22 | K3s agent | rol=aplicacion |
-
-Tras instalar el primer servidor, compruebe desde cada nodo que la ruta usa la NIC privada y que el API escucha en TCP 6443. Antes de instalar K3s una conexión rechazada puede indicar que aún no existe el servicio. Una espera agotada tras la instalación exige comprobar la ruta y las reglas en ambos extremos.
-
-```bash
-ip route get 10.20.0.11
-# Desde cp2, cp3 y los agentes, con netcat instalado
-nc -vz -w 3 10.20.0.11 6443
-# En el servidor que debe atender
-ss -lnt | grep 6443
-systemctl status k3s --no-pager
-```
-
-## 9. Comprobación de la red de pods y del Service
-
-El selector del Service debe coincidir con la etiqueta app=web del Deployment. El controlador publica EndpointSlices con las direcciones de los pods que pasan la comprobación de disponibilidad. Un Service existente sin endpoints listos no constituye una aplicación operativa.
-
-```bash
-k3s kubectl -n default get service web -o wide
-k3s kubectl -n default get pods -l app=web --show-labels -o wide
-k3s kubectl -n default get endpointslice -l kubernetes.io/service-name=web -o yaml
-```
-
-Compruebe desde dentro del namespace tanto la resolución DNS como HTTP. Si resuelve el nombre y no responde la IP del pod remoto, revise VXLAN y la interfaz seleccionada. Si responde el pod y falla el Service, examine selector, puertos y estado de readiness.
-
-```bash
-k3s kubectl run prueba-red --image=busybox:1.36 --restart=Never -- sleep 300
-k3s kubectl wait --for=condition=Ready pod/prueba-red --timeout=90s
-k3s kubectl exec prueba-red -- nslookup web.default.svc.cluster.local
-k3s kubectl exec prueba-red -- wget -S -O /dev/null http://web
-k3s kubectl delete pod prueba-red
-```
-
-### Publicar la demo con Traefik en la red privada
-
-Ejecute en cp1 después de comprobar los endpoints de web. El ejemplo usa el namespace default y el nombre de prueba web.lab.test. Mantenga TCP 80 accesible únicamente desde la red de prueba. Verifique que el IngressClass traefik exista, que el controlador esté disponible y que el pod de ServiceLB esté listo en el nodo elegido. Si esos componentes están deshabilitados, complete primero su instalación o utilice la prueba interna del Service.
-
-```bash
-k3s kubectl get ingressclass traefik
-k3s kubectl -n kube-system rollout status deploy/traefik --timeout=180s
-k3s kubectl -n kube-system get pods -o wide
-k3s kubectl -n default create ingress web-lab --class=traefik \
-  --rule='web.lab.test/*=web:80' --dry-run=client -o yaml | k3s kubectl apply -f -
-k3s kubectl -n default describe ingress web-lab
-```
-
-Desde un cliente con ruta privada hacia un VPS que aloje un pod listo de svclb-traefik, use su IP en esta prueba. La opción --resolve envía la cabecera Host correcta sin modificar el DNS del cliente.
-
-```bash
-read -rp "IP privada del nodo de entrada: " ENTRADA
-curl --resolve "web.lab.test:80:${ENTRADA}" -i http://web.lab.test/
-```
-
-Resultado esperado: HTTP 200 y respuesta de nginx. Repita con una segunda IP que tenga un pod de ServiceLB listo. Si hay 404, revise host, ruta y clase del Ingress. Si no se establece la conexión TCP, revise reglas privadas, puerto 80 y ubicación de ServiceLB. Esta prueba usa HTTP dentro de la red privada. Para acceso público se necesita un dominio propio, un certificado TLS y una política de entrada definida.
-
-[Servicios de red y Traefik en K3s](https://docs.k3s.io/networking/networking-services)
-
-## 10. Acceso estable y prueba del balanceador
-
-Configure el frontend privado del proveedor en TCP 6443 y tres destinos privados en ese mismo puerto. Habilite una comprobación de salud por destino. Use un registro DNS que resuelva hacia el frontend y configure ese nombre en --tls-san desde la instalación. La comprobación TCP acredita que el puerto acepta conexiones. La ruta /readyz del API da una señal adicional sobre disponibilidad interna.
-
-En un servidor sano, pruebe la conexión al nombre estable con el kubeconfig administrativo local. El parámetro --server modifica solo este comando. La CA y las credenciales se toman del kubeconfig.
-
-```bash
-read -rp "DNS del balanceador privado: " API
-k3s kubectl --server="https://${API}:6443" get --raw="/readyz?verbose"
-k3s kubectl --server="https://${API}:6443" get nodes
-```
-
-Durante la parada de un servidor, repita la lectura y una escritura por el mismo DNS desde otro servidor sano. Compare con una conexión directa a cp2. Si el acceso directo funciona y el frontend falla, revise destinos, intervalos de salud y reglas de entrada del balanceador. Registre cuánto tarda en retirar el destino caído.
-
-## 11. Respaldo verificable y recuperación del servicio
-
-Antes del snapshot cree un recurso testigo con una marca única. Registre su valor y la hora UTC en el acta. Copie el snapshot al almacenamiento externo usando el canal administrativo del equipo y compare el SHA-256 en origen y destino. La prueba de restauración usa una red aislada y el token original.
-
-```bash
-marca=$(date -u +%Y%m%dT%H%M%SZ)
-k3s kubectl create configmap "testigo-$marca" --from-literal=marca="$marca"
-k3s etcd-snapshot save --name "prueba-$marca"
-k3s etcd-snapshot ls
-# Indique la ruta exacta devuelta por el comando anterior
-read -rp "Archivo de snapshot: " SNAP
-sha256sum "$SNAP"
-```
-
-En el primer servidor restaurado consulte el ConfigMap creado antes de la copia. Compruebe que la marca coincide y registre la antigüedad de la copia. Después de unir los demás servidores compruebe nuevamente la escritura. Los datos persistentes de las aplicaciones se prueban por separado.
-
-```bash
-k3s kubectl get configmap "testigo-$marca" -o jsonpath='{.data.marca}'
-k3s kubectl get nodes -o wide
-k3s kubectl get pods -A
-```
-
-Si el terminal de restauración es distinto, recupere el valor de marca del acta antes de ejecutar la consulta. Conserve el archivo de respaldo hasta que un segundo integrante confirme la restauración.
-
-## 12. Registro de pruebas y cierre de la construcción
-
-| Prueba | Registrar antes y después | Aceptar cuando |
+| Nodo | Dirección `wg0` | Rol |
 | --- | --- | --- |
-| API por DNS | Destino, fecha UTC y respuesta de readyz | El acceso continúa por un servidor sano. |
-| Fallo de un votante | ConfigMap, hora, nodo intervenido | La escritura termina y se lee desde otro servidor. |
-| Evacuación de agente | Pods, nodos, peticiones y eventos | Se conserva un endpoint sano y se registra toda interrupción. |
-| Restauración | Hash, testigo, horas y versión | El testigo restaurado coincide con el anterior. |
+| huallpa | `10.203.77.11/24` | Controlador |
+| vilca | `10.203.77.12/24` | Controlador |
+| bedoya | `10.203.77.13/24` | Controlador |
+| cortez2 | `10.203.77.21/24` | Trabajador, subred de pods `10.244.0.0/24` |
+| vm-debian | `10.203.77.22/24` | Trabajador, subred de pods `10.244.1.0/24` |
 
-Use nombres de archivos con fecha UTC y caso de prueba. El siguiente bloque captura una línea base en el servidor administrativo. Repítalo tras recuperar la plataforma. Revise los archivos antes de compartirlos.
+Todas las claves privadas se generaron **en el propio nodo** y nunca salieron de él. Solo se intercambiaron las claves públicas.
 
 ```bash
-caso="evidencia-$(date -u +%Y%m%dT%H%M%SZ)"
-mkdir -m 700 "$caso"
-k3s --version > "$caso/version.txt"
-k3s kubectl get nodes -o wide > "$caso/nodos.txt"
-k3s kubectl get pods -A -o wide > "$caso/pods.txt"
-k3s kubectl get events -A --sort-by=.lastTimestamp > "$caso/eventos.txt"
+sudo mkdir -p /etc/wireguard && sudo chmod 700 /etc/wireguard
+sudo sh -c 'umask 077; wg genkey > /etc/wireguard/wg0.key'
+sudo wg pubkey < /etc/wireguard/wg0.key
 ```
 
-Para cerrar, confirme que ningún trabajador siga SchedulingDisabled, que dos pods web estén listos y que la sonda temporal haya terminado. Registre cualquier diferencia entre el plano de diseño y la ubicación real de los servidores.
+### 4.2 Configuración de ejemplo (huallpa)
 
-## Referencias
+`/etc/wireguard/wg0.conf`, modo `600`:
 
-- [Requisitos y puertos de K3s](https://docs.k3s.io/installation/requirements)
+```ini
+[Interface]
+Address = 10.203.77.11/24
+ListenPort = 51820
+PrivateKey = <clave-privada-de-huallpa>
+MTU = 1420
+SaveConfig = false
+# kube-router administra las rutas de pods; wg-quick no debe duplicarlas.
+Table = off
 
-- [Alta disponibilidad con etcd integrado](https://docs.k3s.io/datastore/ha-embedded)
+[Peer]
+# vilca
+PublicKey = <clave-publica-de-vilca>
+AllowedIPs = 10.203.77.12/32
+Endpoint = IP_PUBLICA_VILCA:51820
+PersistentKeepalive = 25
 
-- [Copias de seguridad y restauración](https://docs.k3s.io/datastore/backup-restore)
+[Peer]
+# bedoya
+PublicKey = <clave-publica-de-bedoya>
+AllowedIPs = 10.203.77.13/32
+Endpoint = IP_PUBLICA_BEDOYA:51820
+PersistentKeepalive = 25
 
-- [Informe técnico de la Unidad II](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/fuentes/Documento_Tecnico_II_Unidad.pdf)
+[Peer]
+# cortez2 (nodo + su subred de pods)
+PublicKey = <clave-publica-de-cortez2>
+AllowedIPs = 10.203.77.21/32, 10.244.0.0/24
+Endpoint = IP_PUBLICA_CORTEZ2:51820
+PersistentKeepalive = 25
 
-- [Ensayo científico sobre la arquitectura de Kubernetes](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/fuentes/Ensayo_Cientifico_Kubernetes_Architecture.docx)
+[Peer]
+# vm-debian (detrás de NAT: keepalive obligatorio)
+PublicKey = <clave-publica-de-vm-debian>
+AllowedIPs = 10.203.77.22/32, 10.244.1.0/24
+Endpoint = IP_PUBLICA_VM_DEBIAN:51820
+PersistentKeepalive = 25
+```
 
-- [Documentación de Service y EndpointSlices](https://kubernetes.io/docs/concepts/services-networking/service/)
+Cada nodo repite la estructura con su propia clave, su dirección y los otros cuatro como peers. En los controladores los peers de trabajadores incluyen además su subred de pods.
+
+**Punto crítico:** WireGuard aplica *cryptokey routing*. Si un peer solo permite `10.203.77.21/32`, los paquetes dirigidos a `10.244.0.x` se descartan aunque exista una ruta por `wg0`. Por eso cada trabajador añade su subred de pods a `AllowedIPs`. `Table = off` evita que `wg-quick` compita con las rutas que instala kube-router.
+
+### 4.3 Activación y verificación
+
+```bash
+sudo systemctl enable --now wg-quick@wg0
+sudo wg show
+for ip in 10.203.77.12 10.203.77.13 10.203.77.21 10.203.77.22; do ping -c1 -W2 "$ip"; done
+```
+
+Resultado obtenido: **20 de 20 enlaces correctos** (cada uno de los cinco nodos alcanza a los otros cuatro). Latencias observadas dentro de la malla:
+
+| Origen | vilca | bedoya | cortez2 | vm-debian |
+| --- | --- | --- | --- | --- |
+| huallpa | 33 ms | 34 ms | 33 ms | 128 ms |
+| vilca | — | 2.8 ms | 0.7 ms | 119 ms |
+| bedoya | 34 ms | — | 1.2 ms | 88 ms |
+| cortez2 | 33 ms | 0.6 ms | — | 120 ms |
+| vm-debian | 128 ms | 119 ms | 88 ms | — |
+
+> Si un trabajador se recrea y recibe otra subred de pods, hay que actualizar el `AllowedIPs` de su peer en los otros cuatro nodos. Para un laboratorio estable esto no ocurre; en producción se automatizaría con un agente de configuración.
+
+## 5. Construcción del clúster con k0sctl
+
+El archivo [`kubernetes/k0sctl.yaml`](../kubernetes/k0sctl.yaml) contiene la definición completa. Resumen de las decisiones:
+
+- `spec.api.sans` incluye las IP de WireGuard, las IP públicas y `127.0.0.1`, para que el API sea válido tanto por la malla como por HAProxy.
+- `storage.type: etcd` y `etcd.peerAddress` con la IP WireGuard de cada controlador.
+- `network.nodeLocalLoadBalancing.enabled: true` con Envoy: cada nodo enruta `:6443` a los tres controladores.
+- `network.kuberouter.metricsPort: 8099` porque vm-debian ya usa `:8080` para poste.io.
+- Perfil `lab-swap` con `failSwapOn: false` y `memorySwap.swapBehavior: LimitedSwap`.
+- Trabajadores con `--kubelet-extra-args=--node-ip=<IP WireGuard>` para que kubelet registre la IP privada y kube-router construya las rutas sobre `wg0`.
+
+Despliegue:
+
+```bash
+cd /root
+k0sctl apply --config k0sctl.yaml --dry-run   # revisar el plan
+k0sctl apply --config k0sctl.yaml
+k0sctl kubeconfig --config k0sctl.yaml > kubeconfig-so2.yaml
+export KUBECONFIG=/root/kubeconfig-so2.yaml
+k0s kubectl get nodes -o wide
+k0s etcd member-list
+```
+
+Salida esperada:
+
+- `k0s status` muestra `Role: controller` en huallpa, vilca y bedoya.
+- `k0s etcd member-list` devuelve exactamente `https://10.203.77.11:2380`, `.12:2380` y `.13:2380`.
+- `kubectl get nodes` muestra `cortez2` y `vm-debian` en `Ready`, con `INTERNAL-IP` `10.203.77.21` y `10.203.77.22`.
+- `kubectl -n kube-system get pods` muestra CoreDNS 2/2, kube-router, kube-proxy, konnectivity-agent, metrics-server y `nllb-*`.
+
+### 5.1 Problemas reales encontrados y solución
+
+| Síntoma | Causa | Solución aplicada |
+| --- | --- | --- |
+| `k0sctl apply` fallaba al unir controladores: `connection refused` a `:9443` | `ufw` de huallpa bloqueaba el puerto de la API interna | Reglas `ufw` solo desde `10.203.77.0/24` |
+| `kube-router` en vm-debian en `CrashLoopBackOff`; pods sin IP (`no IP ranges specified`) | poste.io ya escuchaba en `0.0.0.0:8080`, puerto de métricas de kube-router | `network.kuberouter.metricsPort: 8099` y reaplicación de k0sctl |
+| Ping entre pods de nodos distintos fallaba | `AllowedIPs` de WireGuard solo contenía las IP de nodo | Añadir `10.244.0.0/24` y `10.244.1.0/24` a los peers y `Table = off` |
+| CoreDNS con una réplica `Pending` | La réplica antigua ocupaba el otro nodo y la afinidad exigía nodos distintos durante el rolling update | Se completó el rollout al quedar sano kube-router; no requiere intervención |
+
+## 6. Verificación del plano de control
+
+```bash
+export KUBECONFIG=/root/kubeconfig-ha.yaml
+k0s kubectl get --raw /readyz
+k0s kubectl get nodes -o wide
+k0s kubectl get pods -A -o wide
+k0s etcd member-list
+```
+
+Resultados de la entrega:
+
+- `/readyz` → `ok`.
+- Dos nodos trabajadores `Ready`; tres controladores activos (`systemctl is-active k0scontroller` → `active`).
+- etcd con tres miembros y quórum tras apagar y reiniciar controladores.
+- CoreDNS 2/2, métricas y red de pods operativas.
+
+## 7. Aplicación de demostración y seguridad
+
+Orden de aplicación (el namespace debe existir antes de la NetworkPolicy):
+
+```bash
+k0s kubectl apply -f kubernetes/seguridad/networkpolicy-default-deny.yaml
+k0s kubectl apply -f kubernetes/demo.yaml
+k0s kubectl -n prod rollout status deploy/web --timeout=180s
+```
+
+La política crea:
+
+- Namespace `prod` con `pod-security.kubernetes.io/enforce: restricted`.
+- `default-deny-all` para ingress y egress.
+- `allow-dns-egress` hacia CoreDNS en UDP/TCP 53.
+- `allow-web-ingress` hacia los pods `app=web` en TCP 8080.
+
+La aplicación ([`kubernetes/demo.yaml`](../kubernetes/demo.yaml)) usa:
+
+- `nginxinc/nginx-unprivileged:1.27-alpine` escuchando en 8080.
+- Dos réplicas con `nodeSelector: rol=aplicacion`.
+- Dispersión suave entre nodos (`ScheduleAnyway`), para que ambas réplicas puedan convivir en el nodo superviviente si el otro cae.
+- `runAsNonRoot`, `seccompProfile: RuntimeDefault`, `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` y `drop: [ALL]`.
+- Sondas de disponibilidad y vida, recursos solicitados/límites y `emptyDir` en `/tmp`.
+- `PodDisruptionBudget` con `minAvailable: 1`.
+- Service `NodePort` 30080 → 8080.
+
+Verificación:
+
+```bash
+k0s kubectl -n prod get pods -o wide
+k0s kubectl -n prod get deploy,svc,pdb
+curl -s -o /dev/null -w '%{http_code}\n' http://10.203.77.21:30080/
+curl -s -o /dev/null -w '%{http_code}\n' http://10.203.77.22:30080/
+curl -s -o /dev/null -w '%{http_code}\n' http://IP_PUBLICA_CORTEZ2:30080/
+```
+
+Resultados obtenidos:
+
+- Dos pods `1/1 Running`, uno en cada trabajador.
+- NodePort responde **200** por `10.203.77.21`, `10.203.77.22` y por la IP pública de cortez2.
+- Desde un cliente externo (Windows del laboratorio) la IP pública de cortez2 también devuelve **200**.
+- La IP pública de vm-debian no responde porque está detrás de NAT y el proveedor no reenvía el puerto; el servicio sigue disponible por cortez2.
+
+Pruebas de seguridad:
+
+```bash
+# PSA: un pod privilegiado debe ser rechazado.
+k0s kubectl -n prod run psa-test --image=busybox:1.36 --restart=Never \
+  --overrides='{"spec":{"containers":[{"name":"c","image":"busybox:1.36","securityContext":{"privileged":true}}]}}' -- sleep 5
+
+# NetworkPolicy: DNS permitido, egreso HTTP denegado por defecto.
+k0s kubectl -n prod run probe --image=busybox:1.36 --restart=Never -- sleep 600
+k0s kubectl -n prod exec probe -- nslookup web.prod.svc.cluster.local
+k0s kubectl -n prod exec probe -- wget -q -T4 -O- http://web.prod.svc.cluster.local/
+```
+
+Resultados: PSA devuelve `Forbidden: violates PodSecurity "restricted"`; la sonda resuelve `web.prod.svc.cluster.local` pero no puede conectarse por HTTP, confirmando la denegación de egreso.
+
+## 8. HAProxy para el acceso administrativo
+
+Configuración desplegada en cortez2 (`/etc/haproxy/haproxy.cfg`):
+
+```haproxy
+global
+    log /dev/log local0
+    chroot /var/lib/haproxy
+    stats socket /run/haproxy/admin.sock mode 660 level admin
+    stats timeout 30s
+    user haproxy
+    group haproxy
+    daemon
+
+defaults
+    log global
+    mode tcp
+    option tcplog
+    option dontlognull
+    timeout connect 5s
+    timeout client 1m
+    timeout server 1m
+
+frontend k8s-api
+    bind 10.203.77.21:6443
+    bind IP_PUBLICA_CORTEZ2:6443
+    default_backend k8s-controllers
+
+backend k8s-controllers
+    mode tcp
+    balance roundrobin
+    option tcp-check
+    tcp-check connect
+    server c1-huallpa 10.203.77.11:6443 check inter 3s rise 2 fall 2
+    server c2-vilca   10.203.77.12:6443 check inter 3s rise 2 fall 2
+    server c3-bedoya  10.203.77.13:6443 check inter 3s rise 2 fall 2
+
+listen stats
+    bind 127.0.0.1:8404
+    mode http
+    stats enable
+    stats uri /stats
+    stats refresh 5s
+```
+
+Activación:
+
+```bash
+sudo haproxy -c -f /etc/haproxy/haproxy.cfg
+sudo systemctl enable --now haproxy
+sudo systemctl restart haproxy
+ss -lntp | grep -E ':6443|:8404'
+curl -sk -o /dev/null -w '%{http_code}\n' https://10.203.77.21:6443/version
+```
+
+Kubeconfig administrativo apuntando al balanceador:
+
+```bash
+cp /root/kubeconfig-so2.yaml /root/kubeconfig-ha.yaml
+sed -i 's#server: https://[^ ]*#server: https://IP_PUBLICA_CORTEZ2:6443#' /root/kubeconfig-ha.yaml
+export KUBECONFIG=/root/kubeconfig-ha.yaml
+k0s kubectl get nodes
+```
+
+El certificado del API incluye en `spec.api.sans` tanto `10.203.77.21` como la IP pública de cortez2, por lo que la validación TLS funciona sin `--insecure-skip-tls-verify`.
+
+## 9. Pruebas de aceptación y evidencias
+
+Todas las pruebas se ejecutaron sobre el clúster real. El registro resumido está en [`docs/evidencias.md`](evidencias.md).
+
+| Prueba | Procedimiento | Resultado |
+| --- | --- | --- |
+| Malla WireGuard | `wg show` y ping a los otros cuatro nodos desde cada VPS | 5/5 nodos con 4 peers y **20/20** enlaces correctos. |
+| Quórum de etcd | `k0s etcd member-list` | 3 miembros: huallpa, vilca, bedoya. |
+| Caída del controlador c2 (vilca) | `systemctl stop k0scontroller` en vilca; consultas desde huallpa | API por HAProxy sigue respondiendo; etcd conserva 3 miembros; app 200. |
+| Caída del controlador c1 (huallpa) | `systemctl stop k0scontroller` en huallpa; consultas desde vilca y bedoya | API por HAProxy sigue respondiendo; pods de la app visibles; etcd conserva 3 miembros. |
+| Recuperación de controladores | `systemctl start k0scontroller` y espera | Los tres vuelven a `active`; `/readyz` → `ok`; etcd con 3 miembros. |
+| Mantenimiento de un trabajador | `kubectl drain cortez2 --ignore-daemonsets --delete-emptydir-data` | Réplica evacuada y reprogramada en vm-debian; **2/2 Ready**; NodePort responde 200 durante el drenaje; PDB `minAvailable: 1` respetado. |
+| Actualización sin corte | `kubectl rollout restart deploy/web` | Rolling update con `maxUnavailable: 0`; pods finales repartidos entre los dos trabajadores. |
+| Acceso externo | `curl` desde el equipo Windows a `IP_PUBLICA_CORTEZ2:30080` | HTTP **200**. |
+| PSA restricted | Pod privilegiado en `prod` | Rechazado por el API con mensaje de violación de `restricted`. |
+| NetworkPolicy | Sonda sin etiquetas: DNS y HTTP | DNS resuelve; HTTP al Service denegado. |
+| Respaldo | `k0s backup --save-path /root/backups` | Archivo de **769 KB** con `etcd-snapshot.db` y `pki/`; SHA-256 calculado. |
+| Restauración de validación | `k0s restore` en vilca con servicio detenido y `--data-dir` aislado | Reconstruyó `etcd/member`, `pki`, manifiestos y `k0s.yaml` (69 MB); el clúster conservó sus 3 miembros. |
+
+Evidencia de quórum (extracto real):
+
+```text
+$ k0s etcd member-list
+{"members":{"bedoya.sytes.net":"https://10.203.77.13:2380",
+            "huallpa.sytes.net":"https://10.203.77.11:2380",
+            "vilca.sytes.net":"https://10.203.77.12:2380"}}
+
+$ export KUBECONFIG=/root/kubeconfig-ha.yaml
+$ k0s kubectl get --raw /readyz
+ok
+```
+
+## 10. Respaldo y recuperación
+
+### 10.1 Crear el respaldo
+
+```bash
+sudo mkdir -p /root/backups && sudo chmod 700 /root/backups
+sudo k0s backup --save-path /root/backups
+ls -lh /root/backups/
+f=$(ls -t /root/backups/*.tar.gz | head -1)
+tar tzf "$f" | head
+sha256sum "$f"
+```
+
+El archivo contiene `etcd-snapshot.db` y el material `pki/` (CA, certificados y claves). **Debe almacenarse cifrado y fuera de los VPS**, porque incluye secretos del clúster.
+
+Antes del respaldo se creó un recurso testigo para verificar una restauración:
+
+```bash
+k0s kubectl create configmap testigo-entrega -n default \
+  --from-literal=marca="$(date -u +%Y%m%dT%H%M%SZ)"
+k0s kubectl -n default get configmap testigo-entrega -o jsonpath='{.data.marca}'
+```
+
+Valor registrado en la entrega: `20261211T182750Z`.
+
+### 10.2 Procedimiento de restauración
+
+`k0s restore` debe ejecutarse **con el servicio detenido**, sobre un controlador, y con el mismo `--data-dir`. En un clúster de tres miembros no se restaura “en caliente” sobre un miembro activo: se prepara un controlador limpio o se sigue el procedimiento de recuperación ante desastre.
+
+```bash
+# 1. Detener k0s en el controlador que se restaurará.
+sudo systemctl stop k0scontroller
+
+# 2. Restaurar el archivo (ejemplo en huallpa).
+sudo k0s restore /root/backups/k0s_backup_2026-12-11T13_27_49_000Z.tar.gz
+
+# 3. Arrancar y comprobar.
+sudo systemctl start k0scontroller
+sudo k0s status
+export KUBECONFIG=/root/kubeconfig-so2.yaml
+k0s kubectl get nodes
+k0s kubectl -n default get configmap testigo-entrega -o jsonpath='{.data.marca}'
+```
+
+Para validar el respaldo sin poner en riesgo el clúster, se detuvo vilca y se restauró el archivo en un directorio aislado:
+
+```bash
+sudo systemctl stop k0scontroller
+sudo k0s restore /root/backups/k0s_backup_2026-12-11T13_27_49_000Z.tar.gz \
+  --data-dir /tmp/k0s-restore-test \
+  --config-out /tmp/k0s-restore-test/k0s.yaml
+sudo find /tmp/k0s-restore-test -maxdepth 2 -type d
+sudo systemctl start k0scontroller
+```
+
+La restauración reconstruyó `etcd/member`, `pki/`, los manifiestos y un `k0s.yaml` con `metricsPort: 8099` y NLLB; ocupó 69 MB. Después de reiniciar vilca, el clúster volvió a mostrar los tres miembros de etcd y los dos trabajadores `Ready`. **No se sobrescribió `/var/lib/k0s` de ningún controlador.**
+
+Para una recuperación real se conserva una copia de `/var/lib/k0s` antes de reincorporar los otros dos controladores y se sigue el procedimiento oficial de recuperación de etcd. La restauración in-place **no se ejecutó sobre el clúster de entrega** para no poner en riesgo el entorno; se documenta y se deja el respaldo validado. En un laboratorio aislado debe ensayarse antes de confiar en ella.
+
+Referencia: [k0s backup and restore](https://docs.k0sproject.io/stable/backup-restore/).
+
+## 11. Operación y diagnóstico
+
+```bash
+# Estado local del nodo
+sudo k0s status
+sudo systemctl status k0scontroller --no-pager   # controladores
+sudo systemctl status k0sworker --no-pager       # trabajadores
+
+# Estado del clúster
+export KUBECONFIG=/root/kubeconfig-ha.yaml
+k0s kubectl get nodes -o wide
+k0s kubectl get pods -A -o wide
+k0s kubectl get events -A --sort-by=.lastTimestamp
+k0s kubectl -n prod get endpointslices -l kubernetes.io/service-name=web
+
+# Red
+sudo wg show
+sudo wg show wg0 latest-handshakes
+ip route | grep 10.244
+curl -sk -o /dev/null -w '%{http_code}\n' https://IP_PUBLICA_CORTEZ2:6443/version
+
+# Registros
+sudo journalctl -u k0scontroller -n 100 --no-pager
+sudo journalctl -u k0sworker -n 100 --no-pager
+```
+
+Diagnóstico rápido:
+
+- **Pod `Pending`**: `describe pod` y eventos; revisar `rol=aplicacion`, recursos y PDB.
+- **`ImagePullBackOff`**: DNS del nodo y salida a Internet del trabajador.
+- **Pod sin IP / `no IP ranges specified`**: kube-router caído; revisar `metricsPort` y logs.
+- **Falla la comunicación entre pods de nodos distintos**: `AllowedIPs` de WireGuard y rutas `10.244.0.0/16`.
+- **Error de certificado al usar HAProxy**: confirmar que la IP pública está en `spec.api.sans`.
+- **`CrashLoopBackOff` de kube-router**: conflicto de puerto 8080/8099 con servicios del host.
+
+## 12. Referencias
+
+- [k0s: alta disponibilidad del plano de control](https://docs.k0sproject.io/stable/high-availability/)
+- [k0s: instalación con k0sctl](https://docs.k0sproject.io/stable/k0sctl-install/)
+- [k0s: requisitos del sistema](https://docs.k0sproject.io/stable/system-requirements/)
+- [k0s: respaldo y restauración](https://docs.k0sproject.io/stable/backup-restore/)
+- [k0s: perfiles de trabajador y swap](https://docs.k0sproject.io/stable/configuration/#worker-profiles)
+- [kube-router: routing y políticas](https://github.com/cloudnativelabs/kube-router)
+- [WireGuard: cryptokey routing](https://www.wireguard.com/#cryptokey-routing)
+- [Kubernetes: Pod Security Standards](https://kubernetes.io/docs/concepts/security/pod-security-standards/)
+- [Kubernetes: Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- [Kubernetes: Pod Disruption Budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+- [Informe técnico de la Unidad II](fuentes/Documento_Tecnico_II_Unidad.pdf)

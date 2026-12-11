@@ -1,34 +1,113 @@
+# Aplicación de demostración para el clúster HA.
+# Requiere que exista el namespace "prod" (ver kubernetes/seguridad/networkpolicy-default-deny.yaml).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: web
+  namespace: prod
+  labels:
+    app: web
 spec:
   replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
-    matchLabels: {app: web}
+    matchLabels:
+      app: web
   template:
     metadata:
-      labels: {app: web}
+      labels:
+        app: web
     spec:
-      nodeSelector: {rol: aplicacion}
+      automountServiceAccountToken: false
+      nodeSelector:
+        rol: aplicacion
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: DoNotSchedule
+          # Con solo dos workers, la dispersión estricta impediría reprogramar
+          # ambas réplicas si un nodo cae; se prefiere mantener disponibilidad.
+          whenUnsatisfiable: ScheduleAnyway
           labelSelector:
-            matchLabels: {app: web}
+            matchLabels:
+              app: web
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: nginx
-          image: nginx:stable-alpine
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 96Mi
           readinessProbe:
-            httpGet: {path: /, port: 80}
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 2
+            failureThreshold: 3
+          volumeMounts:
+            # La imagen unprivileged escribe PID y temporales en /tmp;
+            # el resto del sistema de archivos queda de solo lectura.
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: web
+  namespace: prod
 spec:
-  selector: {app: web}
+  type: NodePort
+  selector:
+    app: web
   ports:
-    - port: 80
-      targetPort: 80
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080
+---
+# Mantiene al menos una réplica disponible durante drenajes o actualizaciones.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+  namespace: prod
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: web

@@ -1,8 +1,24 @@
 # Alta disponibilidad con Kubernetes
 
-Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. Los informes describen el diseño de alta disponibilidad, el despliegue y las pruebas previstas.
+Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. Se construyó y probó un clúster de alta disponibilidad sobre **cinco VPS Debian**, con tres controladores etcd, dos trabajadores, una malla privada WireGuard y una aplicación web de demostración.
 
 [Abrir el sitio del proyecto](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)
+
+## Estado de la implementación
+
+| Componente | Implementación real |
+| --- | --- |
+| Distribución | k0s `v1.37.3+k0s.0` (Kubernetes `v1.37.3`) |
+| Plano de control | 3 controladores con etcd: huallpa, vilca y bedoya |
+| Trabajadores | cortez2 y vm-debian, etiqueta `rol=aplicacion` |
+| Red privada | WireGuard `10.203.77.0/24`, malla completa de 5 nodos |
+| Red de pods | kube-router, `10.244.0.0/16`, rutas directas por `wg0` |
+| Acceso al API | NLLB en cada nodo + HAProxy en cortez2 |
+| Aplicación | `prod/web`, 2 réplicas de nginx unprivileged, NodePort 30080 |
+| Seguridad | PSA `restricted`, NetworkPolicy de denegación por defecto, PDB |
+| Respaldo | `k0s backup` con etcd y PKI; restauración validada en data-dir aislado |
+
+**Evidencias:** [docs/evidencias.md](docs/evidencias.md) · **Guía de implementación:** [docs/guia-implementacion.md](docs/guia-implementacion.md)
 
 ## Entregables
 
@@ -15,16 +31,30 @@ Proyecto de Sistemas Operativos II de la Universidad Privada de Tacna. Los infor
 
 [Presentación en PowerPoint](docs/Presentacion.pptx) · [Biblioteca de 80 PDF](docs/referencias/)
 
-[Guía de implementación en cinco VPS](docs/guia-implementacion.md)
-
 ## Archivos técnicos
 
-- [Aplicación de demostración](kubernetes/demo.yaml) con dos réplicas y un servicio HTTP.
-- [Políticas de seguridad](kubernetes/seguridad/) para el espacio de nombres de aplicaciones.
+- [Definición del clúster k0s](kubernetes/k0sctl.yaml): tres controladores, dos trabajadores, NLLB, kube-router en el puerto 8099 y perfil de swap.
+- [Aplicación de demostración](kubernetes/demo.yaml): Deployment de dos réplicas, Service NodePort y PodDisruptionBudget.
+- [Políticas de seguridad](kubernetes/seguridad/networkpolicy-default-deny.yaml): namespace `prod`, denegación por defecto, DNS y egreso/ingreso mínimos.
+- [Infraestructura del diseño previo](infra/): HAProxy y Keepalived de la Unidad II, conservados como referencia.
+
+## Reproducción rápida
+
+```bash
+export KUBECONFIG=/root/kubeconfig-ha.yaml
+k0s kubectl get nodes -o wide
+k0s etcd member-list
+k0s kubectl apply -f kubernetes/seguridad/networkpolicy-default-deny.yaml
+k0s kubectl apply -f kubernetes/demo.yaml
+k0s kubectl -n prod get deploy,svc,pdb,pods -o wide
+curl -s -o /dev/null -w '%{http_code}\n' http://10.203.77.21:30080/
+```
+
+El detalle de la preparación de los VPS, la malla WireGuard, las pruebas de fallo y el respaldo está en la [guía de implementación](docs/guia-implementacion.md).
 
 ## Diseño previo de la Unidad II
 
-El repositorio conserva el diseño anterior sobre Proxmox, sus diagramas, las estimaciones de costos y el laboratorio de simulación.
+El repositorio conserva el diseño anterior sobre Proxmox, sus diagramas, las estimaciones de costos y el laboratorio de simulación. La implementación final se adaptó a los cinco VPS contratados: se sustituyó la VIP L2 por NLLB + HAProxy, kubeadm por k0s y Flannel por kube-router sobre WireGuard.
 
 - [Diagramas](docs/diagramas/) y [presentación del diseño](docs/presentacion/).
 - [Configuración de infraestructura](infra/) y [configuración de kubeadm](kubernetes/kubeadm/).

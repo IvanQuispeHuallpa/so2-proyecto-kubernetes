@@ -1,3 +1,12 @@
+# Namespace de aplicaciones con Pod Security Admission (perfil restricted).
+# Va primero: la NetworkPolicy no se puede crear en un namespace que aún no existe.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
 # Denegar todo el tráfico por defecto en el namespace de aplicaciones; luego se permite por etiqueta.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -10,10 +19,43 @@ spec:
     - Ingress
     - Egress
 ---
-# Pod Security Admission (perfil restricted) en el namespace de aplicaciones.
-apiVersion: v1
-kind: Namespace
+# Excepción mínima: permitir consultas DNS hacia CoreDNS (sin esto ningún pod resuelve nombres).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata:
-  name: prod
-  labels:
-    pod-security.kubernetes.io/enforce: restricted
+  name: allow-dns-egress
+  namespace: prod
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Permitir el acceso HTTP a la aplicación (NodePort/ClusterIP) únicamente en su puerto.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-web-ingress
+  namespace: prod
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
