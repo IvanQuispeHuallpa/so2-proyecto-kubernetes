@@ -1,0 +1,1 @@
+{"name":"upt-k0s-api","version":"1.0.0","private":true,"scripts":{"start":"node server.cjs"}}
