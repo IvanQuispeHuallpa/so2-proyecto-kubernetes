@@ -17,6 +17,18 @@
 <div class="bar"><label>Único destino <select id="survivor"><option>huallpa</option><option>vilca</option><option>bedoya</option><option>debian-ivan</option><option>debian-shadu</option></select></label>
 <button disabled id="run">Aislar 4 rutas · 30 s</button><button disabled id="probe">Probar HTTP</button><button disabled id="restore">Restaurar rutas</button></div>
 <p id="outcome" role="status">Pulsa Probar HTTP para identificar al servidor que responde.</p>
+<details class="evidence">
+<summary>Ensayo registrado · 15 de 15 respuestas HTTP 200</summary>
+<p>11 de diciembre de 2026, hora de Lima. Se retiraron los otros cuatro pods de <code>web-local</code> por turnos. Render eligió automáticamente el único disponible. Los cinco VPS permanecieron encendidos.</p>
+<table><thead><tr><th>Único destino</th><th>HTTP 200</th><th>Tiempo</th></tr></thead><tbody>
+<tr><td>huallpa</td><td>3/3</td><td>359–381 ms</td></tr>
+<tr><td>vilca</td><td>3/3</td><td>365–388 ms</td></tr>
+<tr><td>bedoya</td><td>3/3</td><td>345–461 ms</td></tr>
+<tr><td>debian-ivan</td><td>3/3</td><td>403–469 ms</td></tr>
+<tr><td>debian-shadu</td><td>3/3</td><td>414–461 ms</td></tr>
+</tbody></table>
+<p><a download href="pruebas-continuidad.csv">Descargar mediciones (CSV)</a></p>
+</details>
 <p>Esta prueba desvía el tráfico real de /web. Los VPS siguen encendidos. El servicio de abajo tiene su propio escalado y depende del plano de control.</p>
 </section>
 <div id="panel" hidden><h2>Administración del clúster · prod/web</h2>

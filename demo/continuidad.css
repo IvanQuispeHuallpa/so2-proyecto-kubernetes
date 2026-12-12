@@ -8,5 +8,10 @@
 #run{background:#125aa4;color:white}
 #outcome{padding:12px;background:#edf7f4;color:#09584f;border-radius:8px}
 #edgeTime{font-weight:600;color:#365067}
+.evidence{margin-top:15px;border-top:1px solid #d7e3ef;padding-top:14px}
+.evidence summary{cursor:pointer;color:#115994;font-weight:600}
+.evidence table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.evidence td,.evidence th{padding:8px 3px;border-bottom:1px solid #e5edf3}
+.evidence code{display:inline}
 #edge button:disabled{opacity:.53}
 @media(max-width:540px){#edge .bar>*{width:100%}#origins{grid-template-columns:1fr 1fr}}
