@@ -36,4 +36,10 @@ Thumbs.db
 # Inventario privado, bitácora de operación y respaldos locales
 /VPS_IPs.txt
 /BITACORA-LOCAL-VPS.md
+*BITACORA*LOCAL*
+*BITÁCORA*LOCAL*
+*.txt
+.env
+.env.*
+node_modules/
 /*.bundle

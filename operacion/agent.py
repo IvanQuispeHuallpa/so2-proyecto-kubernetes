@@ -35,13 +35,13 @@ def sample():
         items = json.loads(run(API+['-n','prod','get','deployments,nodes,pods','-o','json']))['items']
         d = next(x for x in items if x['kind']=='Deployment' and x['metadata']['name']=='web')
         s.update(desired=d['spec']['replicas'],ready=d['status'].get('availableReplicas',0))
-        for name in ('cortez2','vm-debian'):
+        for legacy, name in (('cortez2','debian-ivan'),('vm-debian','debian-shadu')):
             node = next(x for x in items if x['kind']=='Node' and x['metadata']['name'].split('.')[0]==name)
             ok = any(c['type']=='Ready' and c['status']=='True' for c in node['status']['conditions'])
             pods = [p['metadata']['name'] for p in items if p['kind']=='Pod' and
                     p['metadata'].get('labels',{}).get('app')=='web' and
                     p['spec'].get('nodeName')==node['metadata']['name'] and not p['metadata'].get('deletionTimestamp')]
-            s['workers'].append(dict(name=name,ok=ok,pods=pods))
+            s['workers'].append(dict(name=legacy,hostname=name,ok=ok,pods=pods))
         s['stable'] = (d['status'].get('observedGeneration')==d['metadata']['generation'] and
                        s['ready']==s['desired']==d['status'].get('updatedReplicas'))
     except Exception:

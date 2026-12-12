@@ -26,14 +26,15 @@ async function updateEdge(){
       $('edgeTime').textContent='Sin datos recientes';
       $('total').textContent='—';
       $('origins').replaceChildren();
-      $('run').disabled=$('probe').disabled=true;
+      $('run').disabled=$('probe').disabled=$('restore').disabled=true;
     }
   }
 }
 function startEdge(){
   if(watching)return;
   watching=true;edge.hidden=false;
-  updateEdge();setInterval(updateEdge,3000);
+  const pollEdge=async()=>{await updateEdge();setTimeout(pollEdge,3000)};
+  pollEdge();
 }
 async function testWeb(){
   $('probe').disabled=true;

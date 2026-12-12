@@ -2,14 +2,15 @@ const http=require('node:http'), crypto=require('node:crypto');
 const hashes=require('./verificadores.json');
 const origin='https://so2-proyecto-kubernetes.onrender.com';
 let state=null, seen=0, pending=null, last=null;
-http.createServer(async(req,res)=>{
+const server=http.createServer(async(req,res)=>{
   const reply=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
-  if(req.headers.origin && req.headers.origin!==origin)return reply(403,'Origen inv醠ido');
+  if(req.headers.origin && req.headers.origin!==origin)return reply(403,'Origen inv谩lido');
   res.setHeader('Access-Control-Allow-Origin',origin);
   res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type');
   res.setHeader('Access-Control-Allow-Methods','GET,POST');
   if(req.method==='OPTIONS')return reply(200,{});
   if(req.url==='/')return reply(200,{service:'UPT k0s'});
+  if(!req.headers.authorization?.startsWith('Bearer ') && req.url!=='/web')return reply(401,'Falta autenticaci贸n');
   if(req.url==='/web'||req.url.startsWith('/edge/')){
     try{await require('./continuidad.cjs')(req,res,reply,hashes.operador)}
     catch{if(!res.headersSent)reply(503,'Servicio temporalmente no disponible')}
@@ -20,11 +21,17 @@ http.createServer(async(req,res)=>{
   if(!crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(hashes[agent?'agente':'operador'])))return reply(401,'Clave incorrecta');
   try {
     let raw='';
-    for await(const chunk of req){raw+=chunk;if(raw.length>16384)return reply(413,'L韒ite excedido')}
+    for await(const chunk of req){raw+=chunk;if(raw.length>16384)return reply(413,'L铆mite excedido')}
     const body=JSON.parse(raw||'{}'),now=Date.now();
-    if(pending && pending.expires<now){last={id:pending.id,message:'Sin confirmaci髇. Comprueba el estado.'};pending=null}
+    if(pending && pending.expires<now){last={id:pending.id,message:'Sin confirmaci贸n. Comprueba el estado.'};pending=null}
     if(agent && req.method==='POST'){
       if(Math.abs(now-body.stamp)>25000||!Number.isFinite(body.stamp))return reply(409,'Reloj desfasado');
+      if(state && body.stamp<=state.stamp)return reply(409,'Medici贸n duplicada o anterior');
+      if(!Array.isArray(body.control)||body.control.length!==3||!Array.isArray(body.workers)||
+        !Array.isArray(body.http)||body.http.length!==2)return reply(400,'Medici贸n incompleta');
+      body.safe=body.safe===true && body.api===true && body.control.every(x=>x===true) &&
+        body.workers.length===2 && body.workers.every(w=>w.ok===true) &&
+        body.http.every(code=>code==='200') && body.ready===body.desired && body.stable===true;
       state=body;seen=now;
       if(pending && body.result?.id===pending.id){last=body.result;pending=null}
       const order=pending&&!pending.sent?{...pending}:null;
@@ -35,11 +42,13 @@ http.createServer(async(req,res)=>{
     if(req.url==='/status'&&req.method==='GET')return reply(200,{state,fresh:!!fresh,busy:!!pending,last});
     if(req.url==='/action'&&req.method==='POST'){
       if(!fresh||pending||!state.safe||!['scale1','scale2','scale3','scale4','pause'].includes(body.action)||
-        body.desired!==state.desired|| (body.action==='pause'&&state.ready<2))return reply(409,'Acci髇 bloqueada. Actualiza el estado.');
+        body.desired!==state.desired|| (body.action==='pause'&&state.ready<2))return reply(409,'Acci贸n bloqueada. Actualiza el estado.');
       pending={id:crypto.randomUUID(),action:body.action,desired:state.desired,expires:now+30000};
       return reply(202,'Solicitud en espera del agente.');
     }
-    reply(404,'Ruta inv醠ida');
-  }catch{reply(400,'Solicitud inv醠ida')}
-}).listen(process.env.PORT||8080,'0.0.0.0');
+    reply(404,'Ruta inv谩lida');
+  }catch{reply(400,'Solicitud inv谩lida')}
+});
+if(require.main===module)server.listen(process.env.PORT||8080,'0.0.0.0');
+module.exports=server;
 

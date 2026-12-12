@@ -7,7 +7,7 @@ El navegador consulta el servicio de Render cada tres segundos. El agente de vil
 ## Demostración
 
 1. Comprueba tres API listos, dos trabajadores Ready y ambas respuestas HTTP 200.
-2. Cambia de dos a tres réplicas, confirma y espera a que se estabilicen. Regresa a dos y comprueba la distribución por trabajador.
+2. Anota el número inicial de réplicas, cambia a tres si hay cuatro y espera a que se estabilicen. Regresa al valor inicial y comprueba la distribución por trabajador.
 3. Con al menos dos réplicas, pausa vilca. El agente programa primero un arranque mediante systemd y verifica el temporizador. Solo después solicita detener k0scontroller. Observa el API y las respuestas HTTP. El arranque se programa para unos 30 segundos después y la preparación puede tardar más.
 4. Espera a recuperar tres API listos. Las operaciones permanecen bloqueadas durante unos 100 segundos desde la solicitud.
 

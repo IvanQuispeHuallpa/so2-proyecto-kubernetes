@@ -81,7 +81,8 @@ module.exports=async(req,res,reply,operator)=>{
   if(req.url==='/edge/status' && req.method==='GET')return reply(200,snapshot());
   if(req.url==='/edge/test' && req.method==='POST'){
     if(input.name===null)experiment=null;
-    else if(names.includes(input.name)&&live(nodes.get(input.name))){
+    else if(experiment && experiment.end>Date.now())return reply(409,'Ya hay una prueba activa.');
+    else if(names.includes(input.name)&&names.every(name=>live(nodes.get(name)))){
       experiment={name:input.name,end:Date.now()+30000};
     }else return reply(409,'El nodo no está disponible.');
     return reply(200,snapshot());
