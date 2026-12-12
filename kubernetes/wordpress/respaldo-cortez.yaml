@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wp-db-proxy
+  namespace: wordpress
+data:
+  haproxy.cfg: |
+    global
+      maxconn 40
+    defaults
+      mode tcp
+      timeout connect 2s
+      timeout client 60s
+      timeout server 60s
+    listen db
+      bind :3306
+      default-server inter 2s fall 2 rise 3
+      server huallpa 10.203.77.11:3309 check
+      server cortez2 10.203.78.3:3309 check backup
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wp-db-proxy
+  namespace: wordpress
+spec:
+  podSelector:
+    matchLabels: {app: wp-db-proxy}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: wordpress}
+      ports:
+        - {protocol: TCP, port: 3306}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wp-db-proxy
+  namespace: wordpress
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: wp-db-proxy}
+  template:
+    metadata:
+      labels: {app: wp-db-proxy}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: vilca.sytes.net
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 99
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: proxy
+          image: haproxy:3.2-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          readinessProbe:
+            tcpSocket: {port: 3306}
+          volumeMounts:
+            - name: config
+              mountPath: /usr/local/etc/haproxy
+      volumes:
+        - name: config
+          configMap: {name: wp-db-proxy}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wp-db-proxy
+  namespace: wordpress
+spec:
+  selector: {app: wp-db-proxy}
+  ports:
+    - {port: 3306}

@@ -1,5 +1,7 @@
 # Alta disponibilidad con Kubernetes
 
+De las 6 VPS, cinco forman el clúster k0s y ejecutan una réplica de WordPress cada una. Cortez2 aloja el balanceador secundario y una réplica de MariaDB fuera del clúster. [Ver pruebas de WordPress](#pruebas-de-continuidad-de-wordpress)
+
 Proyecto final · Sistemas Operativos II · Universidad Privada de Tacna
 
 Arturo Sebastián Cutipa Flores · Carlos Raúl Jimenez Laura · Milagros Shadu Ludeña Bedoya · Cortez Apaza Sebastian Alejandro · Vilca Barrientos Luis Fernando · Quispe Huallpa Ivan
@@ -8,7 +10,7 @@ Arturo Sebastián Cutipa Flores · Carlos Raúl Jimenez Laura · Milagros Shadu 
 
 ## Resumen ejecutivo
 
-En el clúster se pueden consultar cinco nodos con kubectl. Huallpa, vilca y bedoya ejecutan el API de Kubernetes, etcd y kubelet. Debian-ivan y debian-shadu alojan cuatro réplicas de la aplicación escalable. Cada uno de los cinco servidores también ejecuta un nginx independiente para la página de continuidad.
+Cinco de las seis VPS forman el clúster k0s. Huallpa, vilca y bedoya ejecutan el API de Kubernetes, etcd y kubelet. Debian-ivan y debian-shadu alojan cuatro réplicas de la aplicación escalable. Cada uno de los cinco servidores también ejecuta un nginx independiente para la página de continuidad.
 
 ### Qué se comprobó
 
@@ -124,7 +126,7 @@ El agente de vilca consulta /readyz directamente en cada controlador y por la di
 
 Dos de los tres miembros de etcd forman mayoría. Si se pierde uno, los otros dos pueden confirmar operaciones mientras mantengan comunicación. Con un solo miembro no se pueden confirmar cambios. Un nginx ya iniciado podría seguir atendiendo peticiones durante ese intervalo si conserva su conexión saliente.
 
-## Dos aplicaciones con objetivos distintos
+## Dos servicios nginx con objetivos distintos
 
 |Propiedad|Aplicación escalable|Página de continuidad|
 |---|---|---|
@@ -331,3 +333,36 @@ Se recomienda definir una ventana de intervención, configurar acceso de recuper
 [Panel de administración y demostración](https://so2-proyecto-kubernetes.onrender.com/)
 
 [Página de continuidad para consultas externas](https://upt-k0s-control.onrender.com/web)
+
+
+## WordPress en 6 VPS
+
+![WordPress en 6 VPS](diagramas/informe/fig13-rutas-wordpress.png)
+
+[Editar en draw.io](diagramas/informe/fig13-rutas-wordpress.drawio)
+
+De las 6 VPS, cinco forman el clúster k0s y ejecutan una réplica de WordPress cada una. Cortez2 aloja el balanceador secundario y una réplica de MariaDB fuera del clúster.
+
+Huallpa, Vilca y Bedoya integran el plano de control y necesitan dos votos para mantener el quórum de etcd. Los trabajadores son debian-ivan y debian-shadu. El Deployment separa los cinco pods mediante antiafinidad y permite ejecutarlos en los controladores.
+
+En https://huallpa.sytes.net/wordpress/ Apache termina HTTPS en Huallpa. Usa wordpress-local para el pod local y el NodePort 30181 por WireGuard para los otros cuatro. La raíz del dominio redirige a Roundcube.
+
+Cortez2 recibe HTTPS y distribuye las lecturas a través de Vilca hacia los cuatro nodos distintos de Huallpa. Si falla la conexión a MariaDB en Huallpa, WordPress usa wp-db-proxy en Vilca para leer la réplica asíncrona de MariaDB 11.8 en Cortez2. Se suspenden las escrituras.
+
+El sexto servidor permite separar la entrada de respaldo del clúster. La continuidad de lectura exige que también estén disponibles la red privada y una copia de los datos.
+
+## Pruebas de continuidad de WordPress
+
+![Pruebas de continuidad de WordPress](diagramas/informe/fig14-ensayos-wordpress.png)
+
+[Editar en draw.io](diagramas/informe/fig14-ensayos-wordpress.drawio)
+
+El 12 de diciembre de 2026 se retiró el pod de WordPress de debian-ivan. Las otras cuatro VPS atendieron 10 de 10 solicitudes externas con HTTP 200. La imagen estática también respondió 200. Al reponer el pod quedaron cinco réplicas listas.
+
+Una primera prueba durante el despliegue devolvió un 502. Se añadieron comprobaciones de salud en Apache y se excluyó Huallpa del balanceador secundario.
+
+Se detuvo solo MariaDB en Huallpa. Con curl --resolve se dirigió el mismo dominio a Cortez2 desde el cliente. Las 5 de 5 lecturas HTTPS devolvieron HTTP 200, la entrada «Kubernetes en 5 nodos» y X-WordPress-DB con valor respaldo. El logotipo respondió 200 por separado.
+
+X-WordPress-Node identificó, en orden, a Bedoya, Ivan, Shadu, Vilca y Bedoya. Tras reiniciar la primaria se verificaron cinco pods listos, ambos hilos de replicación activos y un retraso de 0 s en ese instante.
+
+Quedan pendientes la conmutación automática en No-IP y la prueba con Huallpa apagada. El respaldo depende de Vilca, puede tener retraso y las subidas locales no se comparten. El ensayo de nginx (15/15) se midió por separado.

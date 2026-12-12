@@ -1,0 +1,184 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wp-db-fallback
+  namespace: wordpress
+data:
+  uptime.ini: |
+    auto_prepend_file=/etc/wp-ha/fallback.php
+  fallback.php: |
+    <?php
+    if (PHP_SAPI === 'cli') return;
+    $primary = @stream_socket_client('tcp://' . getenv('WORDPRESS_DB_HOST'), $errno, $reason, 1);
+    if ($primary) {
+        fclose($primary);
+        return;
+    }
+    if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
+        http_response_code(503);
+        exit('Sitio temporalmente en modo lectura');
+    }
+    putenv('WORDPRESS_DB_HOST=wp-db-proxy:3306');
+    header('X-WordPress-DB: respaldo');
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wordpress
+  namespace: wordpress
+spec:
+  replicas: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: wordpress
+  template:
+    metadata:
+      labels:
+        app: wordpress
+    spec:
+      automountServiceAccountToken: false
+      volumes:
+        - name: fallback
+          configMap:
+            name: wp-db-fallback
+      nodeSelector:
+        wordpress-demo: enabled
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: wordpress
+              topologyKey: kubernetes.io/hostname
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: wordpress
+          image: wordpress:7.2.0-php8.3-apache
+          workingDir: /var/www/html/wordpress
+          volumeMounts:
+            - name: fallback
+              mountPath: /etc/wp-ha
+              readOnly: true
+            - name: fallback
+              mountPath: /usr/local/etc/php/conf.d/uptime.ini
+              subPath: uptime.ini
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - name: http
+              containerPort: 80
+          envFrom:
+            - secretRef:
+                name: wordpress-config
+          env:
+            - name: WP_NODE
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: WORDPRESS_CONFIG_EXTRA
+              value: |
+                define('WP_HOME', getenv('WP_PUBLIC_URL'));
+                define('WP_SITEURL', getenv('WP_PUBLIC_URL'));
+                define('DISALLOW_FILE_MODS', true);
+                define('DISABLE_WP_CRON', true);
+                if (PHP_SAPI !== 'cli') {
+                    header('X-WordPress-Node: ' . getenv('WP_NODE'));
+                    $GLOBALS['wp_filter']['wp_body_open'][10][] = [
+                        'function' => static function () {
+                            echo '<div style="background:#123456;color:white;text-align:center;padding:12px;font:16px system-ui">Kubernetes · Esta página la sirvió <strong>' . esc_html(getenv('WP_NODE')) . '</strong></div>';
+                        },
+                        'accepted_args' => 0,
+                    ];
+                }
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          startupProbe:
+            timeoutSeconds: 8
+            httpGet:
+              path: /wordpress/wp-login.php
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /wordpress/wp-login.php
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 8
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: entrada-huallpa
+  namespace: wordpress
+spec:
+  podSelector:
+    matchLabels:
+      app: wordpress
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.203.77.11/32
+        - ipBlock:
+            cidr: 10.203.77.12/32
+      ports:
+        - protocol: TCP
+          port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wordpress
+  namespace: wordpress
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: wordpress
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30181
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wordpress-local
+  namespace: wordpress
+spec:
+  internalTrafficPolicy: Local
+  selector:
+    app: wordpress
+  ports:
+    - port: 80
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: wordpress
+  namespace: wordpress
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: wordpress

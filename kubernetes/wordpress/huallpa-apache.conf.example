@@ -1,0 +1,21 @@
+# Include within the existing HTTPS vhost for huallpa.sytes.net.
+# Keep any existing mail and Roundcube rules.
+<Proxy "balancer://wordpress_ha">
+    BalancerMember "http://CLUSTER_IP_LOCAL:80" route=huallpa connectiontimeout=2 timeout=15 retry=5
+    BalancerMember "http://10.203.77.12:30181" route=vilca connectiontimeout=2 timeout=15 retry=5
+    BalancerMember "http://10.203.77.13:30181" route=bedoya connectiontimeout=2 timeout=15 retry=5
+    BalancerMember "http://10.203.77.23:30181" route=debian-ivan connectiontimeout=2 timeout=15 retry=5
+    BalancerMember "http://10.203.77.24:30181" route=debian-shadu connectiontimeout=2 timeout=15 retry=5
+    ProxySet lbmethod=byrequests maxattempts=4 failonstatus=502,503,504
+</Proxy>
+
+RedirectMatch 302 "^/wordpress$" "/wordpress/"
+ProxyPass "/wordpress/" "balancer://wordpress_ha/wordpress/"
+ProxyPassReverse "/wordpress/" "balancer://wordpress_ha/wordpress/"
+
+<Location "/wordpress/">
+    # Restrict this location to the administrator's IP during first setup.
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+    Header always set X-WordPress-Route "%{BALANCER_WORKER_ROUTE}e" env=BALANCER_WORKER_ROUTE
+</Location>

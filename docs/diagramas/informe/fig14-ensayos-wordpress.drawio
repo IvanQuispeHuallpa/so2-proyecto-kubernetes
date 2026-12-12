@@ -1,0 +1,54 @@
+<mxGraphModel pageWidth="1200" pageHeight="675" page="1">
+  <root>
+    <mxCell id="0" />
+    <mxCell id="1" parent="0" />
+    <mxCell id="2" value="" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=#FFFFFF;strokeColor=none;strokeWidth=2;rounded=0;" vertex="1" parent="1">
+      <mxGeometry x="0" y="0" width="1200" height="675" as="geometry" />
+    </mxCell>
+    <mxCell id="3" value="Resultados de las pruebas de continuidad" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=34;fontStyle=1;fontColor=#153650;fillColor=none;strokeColor=none;strokeWidth=2;align=left;" vertex="1" parent="1">
+      <mxGeometry x="34" y="12" width="1140" height="54" as="geometry" />
+    </mxCell>
+    <mxCell id="4" value="Cada fila corresponde a un ensayo distinto. HTTP 200 indica una respuesta satisfactoria." style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=none;strokeColor=none;strokeWidth=2;align=left;" vertex="1" parent="1">
+      <mxGeometry x="34" y="66" width="1140" height="40" as="geometry" />
+    </mxCell>
+    <mxCell id="5" value="Servicio" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#FFFFFF;fillColor=#153650;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="35" y="130" width="247" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="6" value="Condición durante la medición" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#FFFFFF;fillColor=#153650;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="287" y="130" width="680" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="7" value="HTTP 200" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#FFFFFF;fillColor=#153650;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="972" y="130" width="193" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="8" value="nginx en Render" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=#EAF2F7;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="35" y="223" width="247" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="9" value="Un pod activo por turno, con el destino estable" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=#EAF2F7;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="287" y="223" width="680" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="10" value="15 de 15" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#006D67;fillColor=#EAF2F7;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="972" y="223" width="193" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="11" value="WordPress" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=#F3F7FA;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="35" y="316" width="247" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="12" value="Se retiró el pod de Debian Ivan" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=#F3F7FA;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="287" y="316" width="680" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="13" value="10 de 10" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#006D67;fillColor=#F3F7FA;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="972" y="316" width="193" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="14" value="WordPress" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=#EAF2F7;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="35" y="409" width="247" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="15" value="MariaDB primaria detenida y acceso por Cortez2" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=0;fontColor=#153650;fillColor=#EAF2F7;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="287" y="409" width="680" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="16" value="5 de 5" style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=22;fontStyle=1;fontColor=#006D67;fillColor=#EAF2F7;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="972" y="409" width="193" height="88" as="geometry" />
+    </mxCell>
+    <mxCell id="17" value="Tras la recuperación, Kubernetes mostró cinco réplicas listas.&#10;MariaDB informó cero segundos de retraso al verificar la sincronización." style="rounded=1;arcSize=10;whiteSpace=wrap;html=0;fontFamily=Arial;fontSize=24;fontStyle=1;fontColor=#006D67;fillColor=none;strokeColor=none;strokeWidth=2;" vertex="1" parent="1">
+      <mxGeometry x="30" y="520" width="1140" height="110" as="geometry" />
+    </mxCell>
+  </root>
+</mxGraphModel>
