@@ -19,6 +19,7 @@ spec:
             - 10.203.77.12
             - 10.203.77.13
             - 10.203.77.21
+            # .21 es el alias privado de HAProxy en debian-ivan.
             - 127.0.0.1
             # En el despliegue real se añadieron también las IP públicas de los
             # cinco nodos para que HAProxy validara el certificado TLS.
@@ -42,7 +43,10 @@ spec:
               memorySwap:
                 swapBehavior: LimitedSwap
   hosts:
-    - role: controller
+    - role: controller+worker
+      profile: lab-swap
+      installFlags:
+        - --kubelet-extra-args=--node-ip=10.203.77.11
       ssh:
         address: 10.203.77.11
         user: root
@@ -57,7 +61,10 @@ spec:
             storage:
               etcd:
                 peerAddress: 10.203.77.11
-    - role: controller
+    - role: controller+worker
+      profile: lab-swap
+      installFlags:
+        - --kubelet-extra-args=--node-ip=10.203.77.12
       ssh:
         address: 10.203.77.12
         user: root
@@ -72,7 +79,10 @@ spec:
             storage:
               etcd:
                 peerAddress: 10.203.77.12
-    - role: controller
+    - role: controller+worker
+      profile: lab-swap
+      installFlags:
+        - --kubelet-extra-args=--node-ip=10.203.77.13
       ssh:
         address: 10.203.77.13
         user: root
@@ -89,30 +99,32 @@ spec:
                 peerAddress: 10.203.77.13
     - role: worker
       ssh:
-        address: 10.203.77.21
-        user: root
+        address: 10.203.77.23
+        user: ivan
         port: 22
         keyPath: /root/.ssh/id_k0s
-      privateAddress: 10.203.77.21
+      privateAddress: 10.203.77.23
       profile: lab-swap
       labels:
         apply:
           - rol=aplicacion
+          - node-role.kubernetes.io/worker=
       installFlags:
-        - --kubelet-extra-args=--node-ip=10.203.77.21
+        - --kubelet-extra-args=--node-ip=10.203.77.23
     - role: worker
       ssh:
-        address: 10.203.77.22
-        user: carlos
+        address: 10.203.77.24
+        user: shadu
         port: 22
         keyPath: /root/.ssh/id_k0s
-      privateAddress: 10.203.77.22
+      privateAddress: 10.203.77.24
       profile: lab-swap
       labels:
         apply:
           - rol=aplicacion
+          - node-role.kubernetes.io/worker=
       installFlags:
-        - --kubelet-extra-args=--node-ip=10.203.77.22
+        - --kubelet-extra-args=--node-ip=10.203.77.24
   options:
     concurrency:
       limit: 2
