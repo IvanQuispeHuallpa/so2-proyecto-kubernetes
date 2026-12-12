@@ -25,6 +25,7 @@ async function api(path,data){
   return result;
 }
 function show({state:s,fresh,busy,last:result}){
+  telemetry(fresh?s:null);
   startEdge();
   lock();
   $('login').hidden=true;$('exit').hidden=false;
@@ -60,7 +61,9 @@ async function poll(id){
     if(id!==generation)return;
     show(response);
   }catch(e){
+    if(id!==generation)return;
     lock();$('panel').classList.add('old');
+    if(!$('lab').hidden)telemetry(null);
     $('status').textContent=e.message==='Clave incorrecta.'?e.message:'Sin conexión. Render puede tardar en iniciar. Reintentando…';
     if(e.message==='Clave incorrecta.'){$('login').hidden=false;return}
   }

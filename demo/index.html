@@ -4,18 +4,39 @@
 <title>Kubernetes · Operación UPT</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="continuidad.css">
-<script src="app.js?v=cinco3" defer></script>
-<script src="continuidad.js?v=cinco3" defer></script></head>
+<link rel="stylesheet" href="laboratorio.css">
+<script src="app.js?v=seis1" defer></script>
+<script src="continuidad.js?v=seis1" defer></script>
+<script src="laboratorio.js" defer></script></head>
 <body><header><strong>☸ Kubernetes</strong><span>Sistemas Operativos II · UPT</span>
 <a href="https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/">Documentación ↗</a></header>
-<main><div class="bar"><h1>Alta disponibilidad</h1><button id="exit" hidden>Cerrar sesión</button></div>
+<main><div class="bar"><h1>Alta disponibilidad</h1><a href="guion.html" target="_blank" rel="noopener">Guion de exposición ↗</a><button id="exit" hidden>Cerrar sesión</button></div>
 <form id="login"><h2>Acceso al clúster real</h2><p>Usa tu clave de operador. Se conserva en memoria hasta cerrar o recargar esta pestaña.</p>
 <label>Clave de operador <input id="key" type="password" required autocomplete="current-password"></label>
 <button id="request">Conectar</button></form>
 <p id="status" role="status"></p>
+<div id="lab" hidden>
+<nav class="bar"><a href="#lab">Mediciones</a><a href="#edge">Rutas nginx</a><a href="#panel">Clúster y réplicas</a><a href="https://huallpa.sytes.net/wordpress/" target="_blank" rel="noopener">Abrir WordPress ↗</a><button id="focus">Modo exposición</button></nav>
+<section class="monitor">
+<div class="bar"><h2>Clúster k0s · 5 nodos</h2><span id="stamp">Esperando datos</span></div>
+<div id="map"></div>
+<p class="backup">Sexta VPS · Cortez2 · Apache y réplica MariaDB externa. Su estado no se mide directamente aquí.</p>
+<div class="bar"><h2>Evolución del clúster</h2><span>Últimas 40 lecturas de vilca</span></div>
+<div id="history"></div>
+</section>
+<section>
+<div class="bar"><h2>Pruebas de lectura</h2><button id="csv" disabled>Descargar CSV</button></div>
+<p>Compara la ruta pública de nginx y la de WordPress. Cada tiempo incluye el viaje desde este navegador a través de Render.</p>
+<div class="bar"><label>Servicio <select id="service"><option value="nginx">nginx · /web</option><option value="wordpress">WordPress</option></select></label>
+<label>Solicitudes <select id="amount"><option>1</option><option selected>5</option><option>10</option></select></label>
+<button id="start">Iniciar serie</button><button id="stop" disabled>Detener serie</button></div>
+<p id="summary" role="status">Selecciona un servicio e inicia una serie para ver los tiempos por nodo.</p>
+<div id="chart"></div><p id="detail"></p>
+<small>El CSV incluye todas las series de esta pestaña. Las barras muestran la última serie. Sin cabecera de respaldo, la base consultada queda sin confirmar.</small>
+</section></div>
 <section id="edge" hidden>
 <div class="bar"><h2>Continuidad web · nginx</h2><b id="total">—</b><span id="edgeTime">Consultando…</span></div>
-<p>Una instancia por VPS. Cada petición a <a href="https://upt-k0s-control.onrender.com/web" target="_blank" rel="noopener">/web ↗</a> requiere una respuesta nueva de nginx. El contador indica cuántas rutas están habilitadas.</p>
+<p>Una instancia por nodo k0s. Cada petición a <a href="https://upt-k0s-control.onrender.com/web" target="_blank" rel="noopener">/web ↗</a> requiere una respuesta nueva de nginx. El contador indica cuántas rutas están habilitadas.</p>
 <div class="grid" id="origins"></div>
 <div class="bar"><label>Único destino <select id="survivor"><option>huallpa</option><option>vilca</option><option>bedoya</option><option>debian-ivan</option><option>debian-shadu</option></select></label>
 <button disabled id="run">Aislar 4 rutas · 30 s</button><button disabled id="probe">Probar HTTP</button><button disabled id="restore">Restaurar rutas</button></div>

@@ -21,6 +21,8 @@ test('Control de acceso, telemetría y ciclo de una orden local', async t => {
   });
   const post = action => request('/action',operator,{action,desired:4});
   assert.equal((await request('/status')).status,401);
+  assert.equal((await request('/wordpress')).status,401);
+  assert.equal((await request('/wordpress',agent)).status,401);
   assert.equal((await request('/edge/status',agent)).status,401);
   assert.equal((await request('/edge/test',operator,{name:'vilca'})).status,409);
   assert.equal((await post('pause')).status,409);

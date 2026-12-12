@@ -1,0 +1,129 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alta disponibilidad con Kubernetes · Guion de demostración</title>
+<style>
+*{box-sizing:border-box}body{background:#0c2840;color:#122d45;margin:0;font:clamp(16px,1.37vw,22px)/1.42 system-ui}
+main,nav{width:min(94%,1240px);margin:2vh auto}nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:white;font-size:16px}nav strong{margin-right:auto}
+a{color:#075b83}nav a{color:#8aebdf}button{background:#164769;color:white;border:1px solid #5585a4;padding:9px 15px;border-radius:8px;cursor:pointer;font:inherit}button:disabled{opacity:.45}
+article{background:white;padding:3% 5%;border-radius:16px;border-top:7px solid #1bb5a3}header,h2{font:bold .8em system-ui;text-transform:uppercase;letter-spacing:.08em;color:#086b65}h1{font-size:2.1em;line-height:1.12;letter-spacing:-.04em;margin:.42em 0 .6em}blockquote{margin:.3em 0;font-size:1.18em;color:#154677}p{margin:.3em 0}h2{margin:1.1em 0 .4em}.cols{display:grid;grid-template-columns:1fr 1fr;gap:5%}pre{background:#102e49;color:#e2fcf8;border-radius:8px;padding:.85em;font-size:.83em;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}progress{width:100%;accent-color:#16b3a0}#next{background:#08796e}
+@media(max-width:750px){.cols{display:block}h1{font-size:1.7em}nav strong{width:100%}}
+@page{size:A4 landscape;margin:11mm}
+@media print{body{font-size:14pt;background:white}main{width:100%;margin:0}nav,progress{display:none}article[hidden],article{display:block;break-after:page;padding:3mm;border-radius:0}article:last-child{break-after:auto}pre{background:white;color:#102e49;border:1px solid}}
+</style></head><body>
+<nav><strong>Alta disponibilidad con Kubernetes · Guion práctico</strong><a href="./" target="_blank" rel="noopener">Abrir Render ↗</a><button onclick="print()">Imprimir / PDF</button></nav>
+<main><progress max="11" value="1"></progress>
+<article id="paso-1">
+<header>01 / 11 &nbsp; · &nbsp; Preparación · 1 min</header>
+<h1>Antes de compartir pantalla</h1>
+<h2>Qué decir</h2><blockquote>«Voy a comprobar tres cosas distintas. ¿Quién responde a una visita? ¿Cómo cambia la capacidad del servicio? ¿Qué sigue funcionando cuando se detiene un controlador?»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Abre Render e inicia sesión en privado. Mantén el guion en otra pestaña. Abre una terminal administrativa en huallpa o bedoya si quieres enseñar los comandos.</p></div><div><h2>Qué comprobar</h2><p>Comprueba la hora de captura. Si el panel indica datos antiguos, espera a que vuelva la telemetría. Evita mostrar credenciales o el historial de la terminal.</p></div></div>
+
+
+</article>
+<article id="paso-2">
+<header>02 / 11 &nbsp; · &nbsp; Inventario · 1 min</header>
+<h1>Seis VPS y cinco nodos de Kubernetes</h1>
+<h2>Qué decir</h2><blockquote>«Tenemos seis servidores. Tres controladores y dos trabajadores forman el clúster. El sexto, Cortez2, ofrece una ruta secundaria de WordPress y una réplica de MariaDB para lecturas.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>En Mediciones señala huallpa, vilca y bedoya. Después señala debian-ivan y debian-shadu. Activa Modo exposición para ocultar las operaciones de cambio.</p></div><div><h2>Qué comprobar</h2><p>Busca cinco filas Ready en la terminal. Cortez2 queda fuera de Kubernetes. El panel describe su función pero no comprueba su salud directamente.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>sudo k0s kubectl get nodes -o wide</pre>
+
+</article>
+<article id="paso-3">
+<header>03 / 11 &nbsp; · &nbsp; Estado inicial · 1 min</header>
+<h1>Tres aplicaciones comparten el clúster</h1>
+<h2>Qué decir</h2><blockquote>«WordPress sirve el sitio. El nginx de continuidad atiende la ruta pública /web. El otro nginx, prod/web, permite cambiar la cantidad de réplicas. Cada prueba mide un servicio distinto.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Anota las réplicas iniciales de prod/web y comprueba que el panel indique tres API listos, HAProxy disponible y dos respuestas HTTP 200 internas.</p></div><div><h2>Qué comprobar</h2><p>La configuración habitual es de cinco pods WordPress, cinco nginx de continuidad y cuatro réplicas escalables. Usa las cifras que observes en directo.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>sudo k0s kubectl -n wordpress get pods -o wide
+sudo k0s kubectl -n continuidad get ds web-local
+sudo k0s kubectl -n prod get deploy web</pre>
+
+</article>
+<article id="paso-4">
+<header>04 / 11 &nbsp; · &nbsp; WordPress · 1 min</header>
+<h1>¿Qué nodo atiende cada visita?</h1>
+<h2>Qué decir</h2><blockquote>«Cuando alguien abre el sitio, Apache recibe la petición y la dirige a un pod de WordPress. Voy a repetir la lectura para identificar qué nodo atendió cada visita.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>En Pruebas de lectura elige WordPress y 5 solicitudes. Pulsa Iniciar serie. Abre WordPress en otra pestaña para mostrar la página real.</p></div><div><h2>Qué comprobar</h2><p>Señala el nodo, el tiempo y el código HTTP. Cinco solicitudes pueden repetir nodo. La cabecera de respaldo confirma una lectura secundaria cuando aparece. Su ausencia no identifica la base.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>curl -sS --max-time 12 -D - -o /dev/null https://huallpa.sytes.net/wordpress/ | grep -Ei "HTTP/|X-WordPress-(Node|Route|DB)"</pre>
+
+</article>
+<article id="paso-5">
+<header>05 / 11 &nbsp; · &nbsp; Continuidad · 1 min</header>
+<h1>Cómo se reparte el tráfico de nginx</h1>
+<h2>Qué decir</h2><blockquote>«Esta segunda prueba recorre la ruta /web de Render. Cada solicitud necesita una respuesta nueva de uno de los nginx que se ejecutan en los cinco nodos.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Elige nginx y 5 solicitudes. Inicia la serie. Compara las barras y baja a Rutas nginx para ver los contadores por origen.</p></div><div><h2>Qué comprobar</h2><p>Una barra más larga indica más tiempo desde el navegador. Los contadores de Render acumulan visitas de todos los clientes desde el arranque del servicio.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>for i in 1 2 3 4 5; do
+  curl -sS --max-time 13 -w "HTTP %{http_code} · %{time_total}s\n" https://upt-k0s-control.onrender.com/web
+done</pre>
+
+</article>
+<article id="paso-6">
+<header>06 / 11 &nbsp; · &nbsp; Prueba opcional · 1 min</header>
+<h1>¿Puede responder un único origen?</h1>
+<h2>Qué decir</h2><blockquote>«Durante treinta segundos voy a dirigir las visitas públicas de nginx a un único nodo. Los cinco servidores siguen encendidos. Esta prueba cambia el enrutamiento en Render.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Solo con 5/5 rutas y sin otros usuarios afectados, pulsa Mostrar controles. Selecciona bedoya, pulsa Aislar 4 rutas y confirma. Pulsa Probar HTTP dos veces.</p></div><div><h2>Qué comprobar</h2><p>Busca 1/5 y respuestas de bedoya. Pulsa Restaurar rutas y espera 5/5. Si el destino falla, restaura de inmediato. La selección también caduca a los 30 segundos.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>curl -sS --max-time 13 https://upt-k0s-control.onrender.com/web</pre>
+
+</article>
+<article id="paso-7">
+<header>07 / 11 &nbsp; · &nbsp; Escalado · 2 min</header>
+<h1>Cambiar el número de réplicas</h1>
+<h2>Qué decir</h2><blockquote>«Ahora cambio el estado deseado de prod/web. Kubernetes compara cuántas instancias pedí con las disponibles y crea o retira pods hasta alcanzar ese valor.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>En Clúster y réplicas anota el valor inicial. Si hay cuatro, pide dos. Si hay dos, pide tres. Pulsa Aplicar réplicas y confirma. Sigue el gráfico y los nombres de los pods.</p></div><div><h2>Qué comprobar</h2><p>Espera a que coincidan disponibles y deseadas. Vuelve al valor inicial y comprueba la recuperación. Las dos entradas HTTP corresponden a los trabajadores, independientemente del número de pods.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>sudo k0s kubectl -n prod get pods -l app=web -o wide -w
+# Pulsa Ctrl+C para dejar de observar.</pre>
+
+</article>
+<article id="paso-8">
+<header>08 / 11 &nbsp; · &nbsp; Fallo opcional · 2 min</header>
+<h1>Pausa controlada del servicio de vilca</h1>
+<h2>Qué decir</h2><blockquote>«Voy a detener solo el controlador de vilca. El agente y el sistema operativo siguen encendidos. Dos miembros de etcd pueden mantener la mayoría necesaria para aceptar cambios.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Con tres API listos, dos trabajadores Ready, ambas entradas HTTP en 200 y al menos dos réplicas disponibles, pulsa Pausar vilca y confirma una sola vez. Mira Evolución del clúster.</p></div><div><h2>Qué comprobar</h2><p>Busca la transición de 3/3 a 2/3 y de vuelta a 3/3. Observa HAProxy y los dos HTTP durante la pausa. El temporizador solicita el arranque a los 30 s. La preparación puede tardar más.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>sudo k0s kubectl --server=https://10.203.77.21:6443 --request-timeout=5s get --raw=/readyz
+sudo k0s kubectl -n prod get deploy web</pre>
+
+</article>
+<article id="paso-9">
+<header>09 / 11 &nbsp; · &nbsp; Verificación · 1 min</header>
+<h1>Comprobar la recuperación</h1>
+<h2>Qué decir</h2><blockquote>«Una consulta correcta a HAProxy confirma que se puede llegar al API. El indicador de preparación mide los API que responden. Por sí solo no cuenta los votos activos de etcd.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Espera a que vuelvan los tres API y finalice el bloqueo de unos 100 segundos. Revisa la hora de captura y compara con la situación inicial.</p></div><div><h2>Qué comprobar</h2><p>Si vilca no vuelve, detén los ensayos. En vilca revisa el servicio y, solo si quedó detenido tras esta prueba, inícialo. No detengas un segundo controlador.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>sudo systemctl status k0scontroller --no-pager
+# Solo en vilca si sigue detenido tras el ensayo
+sudo systemctl start k0scontroller</pre>
+
+</article>
+<article id="paso-10">
+<header>10 / 11 &nbsp; · &nbsp; Evidencia histórica · 1 min</header>
+<h1>Qué demuestra el respaldo de WordPress</h1>
+<h2>Qué decir</h2><blockquote>«En el ensayo anterior se detuvo MariaDB en Huallpa y se dirigieron cinco lecturas a Cortez2. Las cinco devolvieron HTTP 200 con la señal de respaldo. Las escrituras quedaron suspendidas.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Muestra la evidencia de WordPress del 12 de diciembre. Explica que se forzó el destino HTTPS desde el cliente. Mantén la base primaria en funcionamiento durante la exposición.</p></div><div><h2>Qué comprobar</h2><p>El ensayo acredita lecturas por la ruta secundaria. La conmutación automática del dominio y el apagado completo de Huallpa siguen pendientes de validación.</p></div></div>
+
+<a target="_blank" rel="noopener" href="https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/docs/evidencias.md#pruebas-de-continuidad-de-wordpress">Ver ensayos registrados ↗</a>
+</article>
+<article id="paso-11">
+<header>11 / 11 &nbsp; · &nbsp; Conclusión · 1 min</header>
+<h1>Cerrar la demostración con datos</h1>
+<h2>Qué decir</h2><blockquote>«Hoy medimos las respuestas desde el cliente, observamos la distribución de pods y comprobamos el estado del plano de control. Los resultados describen el intervalo que acabamos de observar.»</blockquote>
+<div class="cols"><div><h2>Qué hacer</h2><p>Descarga el CSV antes de cerrar sesión. Lee los éxitos y tiempos de tu serie. Comprueba distribución automática, réplicas iniciales, tres API listos y telemetría reciente.</p></div><div><h2>Qué comprobar</h2><p>Distingue las pruebas ejecutadas hoy de las históricas. Si omitiste la pausa o el aislamiento, indícalo. Cierra sesión al finalizar.</p></div></div>
+<h2>Terminal Linux · opcional</h2><pre>sudo k0s kubectl -n prod get deploy web
+sudo k0s kubectl -n continuidad get ds web-local</pre>
+
+</article>
+</main><nav><button id="prev">← Anterior</button><span id="page"></span><button id="next">Siguiente →</button><button id="all">Ver todo</button></nav>
+<script>
+const pages=[...document.querySelectorAll('article')];
+let pos=Math.max(0,pages.findIndex(p=>'#'+p.id===location.hash)),all=false;
+function show(i){
+ pos=Math.min(pages.length-1,Math.max(0,i));
+ pages.forEach((p,n)=>p.hidden=!all&&pos!==n);
+ document.querySelector('progress').value=pos+1;
+ document.querySelector('#page').textContent=(pos+1)+' de '+pages.length;
+ document.querySelector('#prev').disabled=all||!pos;
+ document.querySelector('#next').disabled=all||pos===pages.length-1;
+ history.replaceState(null,'','#'+pages[pos].id);window.scrollTo(0,0)
+}
+document.querySelector('#prev').onclick=()=>show(pos-1);
+document.querySelector('#next').onclick=()=>show(pos+1);
+document.querySelector('#all').onclick=e=>{all=!all;e.target.textContent=all?'Ver diapositivas':'Ver todo';show(pos)};
+document.addEventListener('keydown',e=>{if(!all&&['ArrowLeft','ArrowRight'].includes(e.key))show(pos+(e.key==='ArrowLeft'?-1:1))});
+show(pos)
+</script></body></html>

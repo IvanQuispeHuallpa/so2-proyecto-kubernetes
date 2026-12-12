@@ -19,6 +19,18 @@ const server=http.createServer(async(req,res)=>{
   const agent=req.url==='/agent';
   const hash=crypto.createHash('sha256').update((req.headers.authorization||'').replace(/^Bearer /,'')).digest('hex');
   if(!crypto.timingSafeEqual(Buffer.from(hash),Buffer.from(hashes[agent?'agente':'operador'])))return reply(401,'Clave incorrecta');
+  if(req.url==='/wordpress' && req.method==='GET'){
+    try{
+      const wp=await fetch('https://huallpa.sytes.net/wordpress/',{
+        redirect:'manual',signal:AbortSignal.timeout(8000),headers:{'Cache-Control':'no-cache'}
+      });
+      const node=(wp.headers.get('x-wordpress-node')||'').split('.')[0];
+      await wp.body?.cancel();
+      return reply(200,{status:wp.status,
+        node:['huallpa','vilca','bedoya','debian-ivan','debian-shadu'].includes(node)?node:null,
+        backup:wp.headers.get('x-wordpress-db')==='respaldo'});
+    }catch{return reply(502,'WordPress no respondió a Render.')}
+  }
   try {
     let raw='';
     for await(const chunk of req){raw+=chunk;if(raw.length>16384)return reply(413,'Límite excedido')}
