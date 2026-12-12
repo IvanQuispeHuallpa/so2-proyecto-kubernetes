@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kubernetes · Operación UPT</title>
-<link rel="stylesheet" href="style.css"><script src="app.js?v=live1" defer></script></head>
+<link rel="stylesheet" href="style.css"><script src="app.js?v=cinco2" defer></script><link rel="stylesheet" href="continuidad.css"><script src="continuidad.js" defer></script></head>
 <body><header><strong>☸ Kubernetes</strong><span>Sistemas Operativos II · UPT</span>
 <a href="https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/">Documentación ↗</a></header>
 <main><div class="bar"><h1>Alta disponibilidad</h1><button id="exit" hidden>Cerrar sesión</button></div>
@@ -10,7 +10,16 @@
 <label>Clave de operador <input id="key" type="password" required autocomplete="current-password"></label>
 <button id="request">Conectar</button></form>
 <p id="status" role="status"></p>
-<div id="panel" hidden>
+<section id="edge" hidden>
+<div class="bar"><h2>Continuidad web · nginx</h2><b id="total">—</b><span id="edgeTime">Consultando…</span></div>
+<p>Una instancia por VPS. Cada petición a <a href="https://upt-k0s-control.onrender.com/web" target="_blank" rel="noopener">/web ↗</a> requiere una respuesta nueva de nginx. El contador indica cuántas rutas están habilitadas.</p>
+<div class="grid" id="origins"></div>
+<div class="bar"><label>Único destino <select id="survivor"><option>huallpa</option><option>vilca</option><option>bedoya</option><option>debian-ivan</option><option>debian-shadu</option></select></label>
+<button disabled id="run">Aislar 4 rutas · 30 s</button><button disabled id="probe">Probar HTTP</button><button disabled id="restore">Restaurar rutas</button></div>
+<p id="outcome" role="status">Pulsa Probar HTTP para identificar al servidor que responde.</p>
+<p>Esta prueba desvía el tráfico real de /web. Los VPS siguen encendidos. El servicio de abajo tiene su propio escalado y depende del plano de control.</p>
+</section>
+<div id="panel" hidden><h2>Administración del clúster · prod/web</h2>
 <div id="stats"></div>
 <section><h2>Controladores <small>k0s · /readyz</small></h2><div class="grid" id="control"></div>
 <div class="network">WireGuard · HAProxy</div>

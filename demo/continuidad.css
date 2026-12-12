@@ -1,0 +1,12 @@
+#edge{border-top:4px solid #167668}
+#edge a{color:#115994}
+#edge .bar{gap:12px}
+#total{font-size:26px;color:#096a5c}
+#origins{grid-template-columns:repeat(auto-fit,minmax(144px,1fr));gap:9px;margin:18px 0}
+#origins article{padding:12px;margin:0;overflow-wrap:anywhere}
+#origins .bad{color:#95520a}
+#run{background:#125aa4;color:white}
+#outcome{padding:12px;background:#edf7f4;color:#09584f;border-radius:8px}
+#edgeTime{font-weight:600;color:#365067}
+#edge button:disabled{opacity:.53}
+@media(max-width:540px){#edge .bar>*{width:100%}#origins{grid-template-columns:1fr 1fr}}

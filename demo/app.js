@@ -23,6 +23,7 @@ async function api(path,data){
   return r.json();
 }
 function show({state:s,fresh,busy,last:result}){
+  startEdge();
   lock();
   $('login').hidden=true;$('exit').hidden=false;
   $('panel').hidden=!s;
@@ -30,6 +31,7 @@ function show({state:s,fresh,busy,last:result}){
   $('status').textContent=(fresh?'Datos reales · ':'Datos antiguos · controles bloqueados · ')+new Date(s.stamp).toLocaleString();
   $('panel').classList.toggle('old',!fresh);
   for(const id of ['stats','control','workers'])$(id).replaceChildren();
+  if(!fresh){$('notice').textContent='Telemetría de vilca vencida. La prueba web independiente sigue disponible.';return}
   const n=s.control.filter(Boolean).length;
   card('stats','API listos',n+' / 3',n===3);
   card('stats','API por HAProxy',s.api?'Disponible':'Sin respuesta',s.api);
@@ -39,7 +41,7 @@ function show({state:s,fresh,busy,last:result}){
   ['huallpa','vilca','bedoya'].forEach((name,i)=>card('control',name,s.control[i]?'● API listo':'○ Sin respuesta',s.control[i]));
   ['cortez2','vm-debian'].forEach((name,i)=>{
     const w=s.workers.find(x=>x.name===name);
-    card('workers',name,w?(w.ok?'● Ready':'○ No listo'):'Sin datos',w?.ok,
+    card('workers',w?.hostname||['debian-ivan','debian-shadu'][i],w?(w.ok?'● Ready':'○ No listo'):'Sin datos',w?.ok,
       'HTTP '+(s.http[i]||'sin respuesta')+' · '+(w?w.pods.length+' pods':'')+'\n'+(w?.pods.join('\n')||''));
   });
   if(desired!==s.desired && s.desired)$('count').value=String(s.desired);
