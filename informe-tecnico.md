@@ -1,1136 +1,1072 @@
-# Informe técnico del clúster Kubernetes de alta disponibilidad
+# Alta disponibilidad con Kubernetes
 
-**Proyecto:** Alta disponibilidad con Kubernetes sobre cinco VPS Debian  
-**Curso:** Sistemas Operativos II  
-**Docente:** Dr. Renzo Taco Coayla  
-**Integrantes:** Arturo Sebastián Cutipa Flores · Carlos Raúl Jimenez Laura · Milagros Shadu Ludeña Bedoya · Cortez Apaza Sebastian Alejandro · Vilca Barrientos Luis Fernando · Quispe Huallpa Ivan  
-**Institución:** Universidad Privada de Tacna, Facultad de Ingeniería, Escuela de Ingeniería de Sistemas  
-**Fecha de implementación y evidencias:** 11 de diciembre de 2026  
-**Sitio del proyecto:** <https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/>
+Informe técnico · Sistemas Operativos II · Universidad Privada de Tacna
 
-> **Nota sobre datos sensibles.** Este informe usa exclusivamente las direcciones privadas de la malla WireGuard (`10.203.77.0/24`). No incluye direcciones públicas de los VPS, contraseñas, claves privadas ni rutas de credenciales. Las direcciones públicas se sustituyen por descripciones como «IP pública de cortez2» y los secretos se mantienen fuera del repositorio y de la documentación versionada.
+Arturo Sebastián Cutipa Flores · Carlos Raúl Jimenez Laura · Milagros Shadu Ludeña Bedoya · Cortez Apaza Sebastian Alejandro · Vilca Barrientos Luis Fernando · Quispe Huallpa Ivan
+
+[Portal de entrega](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)
 
 ## Resumen ejecutivo
 
-El proyecto implementa y valida un clúster de Kubernetes de alta disponibilidad sobre cinco servidores privados virtuales (VPS) con Debian 12 y Debian 13, contratados en un proveedor de nube. La solución usa **k0s v1.37.3+k0s.0** con **tres controladores** que ejecutan etcd y el API de Kubernetes, **dos trabajadores** que alojan las cargas, y una **malla WireGuard completa** que conecta los cinco nodos a través de Internet. Sobre esa base se desplegó una aplicación web de demostración con dos réplicas, publicación mediante NodePort, políticas de seguridad restrictivas y un procedimiento de respaldo con validación de restauración.
+En el clúster se pueden consultar cinco nodos con kubectl. Huallpa, vilca y bedoya ejecutan el API de Kubernetes, etcd y kubelet. Debian-ivan y debian-shadu alojan cuatro réplicas de la aplicación escalable. Cada uno de los cinco servidores también ejecuta un nginx independiente para la página de continuidad.
 
-La decisión central fue separar el plano de control del plano de datos y construir la red del clúster sobre una malla cifrada punto a punto. Los controladores no ejecutan kubelet ni pods; los trabajadores usan kube-router y rutas directas por `wg0` para alcanzar las subredes de pods del otro nodo. El acceso administrativo se estabilizó con HAProxy en cortez2, mientras que cada trabajador usa el balanceo local (NLLB, Envoy) de k0s para llegar al API sin depender de una IP fija. La aplicación `prod/web` corre con dos réplicas de nginx sin privilegios, expuestas en el NodePort `30080`, con `PodDisruptionBudget` de `minAvailable: 1` y actualización progresiva `maxUnavailable: 0`.
+### Qué se comprobó
 
-Los resultados verificables son:
+Se dejó un solo pod de web-local por turno. Una vez estabilizado el destino, se enviaron tres solicitudes por nodo. Las quince devolvieron HTTP 200, identificaron al servidor esperado y presentaron identificadores distintos. La duración observada fue de 345 a 469 ms, con una mediana de 388 ms.
 
-- **20 de 20 enlaces** de la malla WireGuard correctos; cada nodo ve a los otros cuatro.
-- **3 de 3 miembros etcd** activos y `/readyz` con respuesta `ok`.
-- **2 de 2 trabajadores** en estado `Ready`, con la aplicación **2/2** y HTTP **200** en ambos NodePort.
-- **Tolerancia a fallos del plano de control**: se detuvieron vilca y después huallpa, de forma secuencial; el API siguió respondiendo por HAProxy y la aplicación no perdió réplicas.
-- **Mantenimiento sin corte**: el drenaje de cortez2 con PDB respetó `minAvailable: 1`, reprogramó la réplica en vm-debian y mantuvo HTTP 200.
-- **Seguridad efectiva**: Pod Security Admission `restricted` rechazó un pod privilegiado; la política de denegación por defecto bloqueó el egreso HTTP y el acceso al Service del API, manteniendo el DNS permitido.
-- **Respaldo y restauración**: archivo de 769 KB con etcd y material PKI, SHA-256 registrado, restauración validada en un directorio aislado de 69 MB sin sobrescribir el estado real.
+|Indicador|Resultado|Interpretación|
+|---|---|---|
+|Nodos registrados|5/5 Ready|Los cinco ejecutan kubelet.|
+|Controladores|3 API listos|La mayoría de etcd requiere dos miembros.|
+|Deployment prod/web|4/4 disponibles|Dos réplicas por trabajador en la captura.|
+|DaemonSet web-local|5/5 restaurados|Una instancia por nodo habilitado.|
+|Ruta pública /web|15/15 HTTP 200|Un único pod disponible en cada turno.|
 
-Las limitaciones se documentan sin ocultarlas: los nodos tienen 1 vCPU y alrededor de 1 GB de RAM; vm-debian está detrás de NAT y no recibe el NodePort por su IP pública; HAProxy es un punto único para el acceso administrativo; etcd solo tolera la caída de un controlador; y el respaldo aún no se almacena cifrado fuera de los VPS. El proyecto demuestra continuidad del plano de control y del servicio dentro de esos límites, no una promesa de disponibilidad de nivel producción.
+### Alcance
 
-## 1. Introducción
+Durante las pruebas permanecieron encendidos los cinco VPS. El resultado acredita que cada instancia pudo servir la página por sí sola. La pérdida simultánea de cuatro servidores, el tiempo de conmutación y la continuidad de las escrituras en etcd quedan fuera del ensayo.
 
-### 1.1 Contexto
+[Portal del proyecto y documentos de entrega](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)
 
-La alta disponibilidad (HA) es la capacidad de un sistema de seguir prestando servicio cuando falla un componente. En Kubernetes, la HA combina dos problemas distintos: la continuidad del **plano de control**, que depende del quórum de etcd y de la disponibilidad del API, y la continuidad del **plano de datos**, que depende de que existan réplicas suficientes, programadas en nodos distintos y con un mecanismo de publicación estable.
+[Abrir la página pública de continuidad](https://upt-k0s-control.onrender.com/web)
 
-El curso de Sistemas Operativos II plantea implementar esa continuidad sobre infraestructura real, no solo sobre un diagrama. El equipo disponía de cinco VPS Debian de recursos modestos, utilizados además para otros servicios del curso y del laboratorio. Esa restricción obligó a tomar decisiones de diseño diferentes a las de un clúster de producción: no había red privada del proveedor, no había balanceador de carga externo, no había almacenamiento compartido y la memoria de los trabajadores era inferior a 1 GB en un caso.
+## Problema y criterios de aceptación
 
-### 1.2 Problema
+Una organización puede seguir mostrando una página informativa mientras su equipo técnico recupera la capacidad de administrar la plataforma. Ese escenario exige separar la entrega de contenido de las operaciones que cambian el estado del clúster.
 
-El problema técnico se puede formular así: **¿cómo construir un clúster Kubernetes con quórum de etcd, trabajadores separados y acceso administrativo estable sobre cinco VPS que no comparten una red privada, sin interrumpir los servicios que ya ejecutan y sin presupuesto para infraestructura adicional?**
+### Pregunta del proyecto
 
-La formulación incluye cuatro restricciones que condicionan la solución:
+¿Puede cada uno de los cinco VPS atender una solicitud externa cuando las otras cuatro instancias de la página se retiran de la aplicación? La prueba debe identificar al servidor que respondió, de modo que una página almacenada en caché no se confunda con una respuesta reciente.
 
-1. **Ausencia de red L2/L3 privada del proveedor.** Los VPS solo se ven por sus direcciones públicas, de modo que el clúster necesita una red superpuesta.
-2. **Recursos limitados.** Los trabajadores tienen 1 vCPU y entre 900 MB y 1 GB de RAM; los controladores, 1 vCPU y unos 2 GB.
-3. **Conviviencia con servicios existentes.** Vilca ejecuta poste.io; huallpa y bedoya ejecutan MariaDB, Apache, Squid o Docker; no se podía reinstalar el sistema operativo ni detener esos servicios.
-4. **Direcciones públicas cambiantes o no reenviadas.** vm-debian está detrás de NAT y no recibe tráfico entrante por su IP pública, lo que impide publicar el NodePort desde ese nodo.
+### Condiciones verificables
 
-### 1.3 Objetivos
+|Componente|Criterio para aceptar el ensayo|
+|---|---|
+|Registro|Cinco nombres distintos con estado Ready.|
+|Distribución|Un pod de web-local por servidor antes y después del ensayo.|
+|Selección|Un pod y un enlace disponible, sin fijar el destino desde Render.|
+|Respuesta|Tres códigos 200 por turno, con origen esperado e identificador nuevo.|
+|Recuperación|Cinco enlaces disponibles y selección automática al cerrar la prueba.|
 
-**Objetivo general.** Implementar un clúster Kubernetes de alta disponibilidad sobre cinco VPS Debian, con tres controladores etcd, dos trabajadores, red privada WireGuard, aplicación web replicada, acceso administrativo estable y controles de seguridad verificables.
+### Límites del modelo
 
-**Objetivos específicos.**
+El contenido es una página sin estado. La supervivencia de una operación de pago o una matrícula requiere comprobar integridad, persistencia y duplicación de operaciones. La prueba de nginx no cubre esas propiedades.
 
-- Construir una malla WireGuard de cinco nodos que transporte el tráfico del clúster y las rutas de pods.
-- Desplegar k0s con tres controladores y dos trabajadores, verificando el quórum de etcd y el estado `Ready` de los nodos.
-- Publicar la aplicación con dos réplicas, sondas, límites de recursos, PDB y una estrategia de actualización sin caída.
-- Establecer un punto de acceso administrativo estable mediante HAProxy y balanceo local en los nodos.
-- Aplicar defensa en profundidad: Pod Security Admission `restricted`, NetworkPolicy de denegación por defecto, RBAC mínimo y contexto de seguridad del contenedor.
-- Ejecutar pruebas de fallo, mantenimiento, seguridad, publicación, respaldo y restauración, registrando evidencias reproducibles.
-- Documentar la arquitectura, la operación, las limitaciones y el trabajo futuro con un nivel de detalle suficiente para reproducir el laboratorio.
+## Relación con los artículos de referencia
 
-### 1.4 Alcance
+La selección tomó tres publicaciones de la biblioteca de 80 artículos. El criterio fue su relación directa con la elección de la distribución, las variables de rendimiento y el límite de las aplicaciones sin estado. La selección es temática.
 
-**Incluido en el alcance.**
+### Configuración del entorno
 
-- Aprovisionamiento lógico del clúster sobre los cinco VPS existentes.
-- Malla WireGuard completa y direccionamiento privado.
-- Plano de control k0s con etcd de tres miembros y NLLB.
-- Dos trabajadores con kube-router, kube-proxy, konnectivity y CoreDNS.
-- Aplicación de demostración `prod/web` y su publicación por NodePort.
-- Seguridad de admisión, red y cargas.
-- Respaldo de etcd y PKI, con validación de restauración en directorio aislado.
-- Documentación, diagramas, manuales y presentación.
+Aqasizade, Ataie y Bastam [1] comparan varias distribuciones, incluidos k0s y K3s, y estudian el efecto del entorno de ejecución. En el proyecto se mantuvo la distribución instalada y se registró la diferencia de CPU y memoria entre los dos grupos de nodos. Para afirmar una ventaja de k0s haría falta repetir el ensayo con otras distribuciones y recursos equivalentes.
 
-**Excluido del alcance.**
+### Métricas separadas
 
-- Alta disponibilidad del proveedor, de la red pública o del enlace a Internet.
-- Almacenamiento persistente compartido y stateful sets en producción.
-- Balanceo geográfico, multi-región o multi-proveedor.
-- Monitorización centralizada con retención histórica y alertas.
-- Rotación automática de certificados y gestión externa de secretos.
-- Restauración in-place sobre el clúster en producción.
+Koziolek y Eskandani [2] muestran que los resultados bajo carga varían entre el control y el procesamiento de datos. El proyecto separa la capacidad de atender /web de la administración por HAProxy. Un indicador de preparación no equivale a una medida de operaciones por segundo.
 
-### 1.5 Metodología
+### Aplicaciones con estado
 
-El trabajo siguió un ciclo de diseño, implementación y verificación:
+Abdollahi Vayghan y colaboradores [3] abordan la continuidad de servicios con estado. En esta prueba nginx produce una respuesta independiente para cada petición. La siguiente etapa para una aplicación con datos sería verificar la persistencia, el orden y la ausencia de duplicados tras una recuperación.
 
-1. **Levantamiento del inventario** de los cinco VPS, sus servicios previos, recursos y restricciones de red.
-2. **Diseño de la topología** y de la red superpuesta, con direcciones privadas estables.
-3. **Implementación por etapas**: preparación de hosts, WireGuard, clúster k0s, verificación, seguridad, aplicación, acceso y aceptación.
-4. **Pruebas destructivas controladas**: caída de controladores, drenaje de un trabajador, rechazo de pods inseguros y bloqueo de egreso.
-5. **Evidencia reproducible**: salidas de comandos, tablas de resultados y archivos de configuración en el repositorio.
-6. **Documentación y publicación** en el sitio del proyecto.
+La lectura conjunta permite fijar el alcance del resultado. Se verificó la distribución de una página entre nodos heterogéneos. No se midieron escrituras transaccionales ni trabajo concurrente a gran escala.
 
-Cada etapa dejó un criterio de salida verificable. La secuencia completa se representa en la Figura 6 y los resultados en la Figura 7.
+## Evolución y separación de las pruebas
 
-## 2. Requisitos y criterios de aceptación
+La arquitectura se modificó después de los primeros ensayos. Las observaciones anteriores conservan valor como antecedentes de diseño. No se atribuyen a las máquinas actuales ni se agregan al nuevo conjunto de solicitudes.
 
-Los requisitos se formularon antes de la implementación y se evaluaron al final. La Tabla 1 resume el resultado.
+|Fase|Qué se verificó|Límite de comparación|
+|---|---|---|
+|Instalación inicial|Dos objetos Node y tres controladores dedicados. Serie interna de 40 GET.|Trabajadores reemplazados y otra ruta de red.|
+|Registro de los cinco|Activación secuencial de kubelet con comprobaciones del API.|Reinicio de servicios individuales.|
+|Migración|Ivan y Shadu, alias de acceso y cuatro réplicas en prod/web.|HTTP por red privada.|
+|Página independiente|Un nginx por VPS, selección automática y 15 respuestas externas.|Un pod por turno con los cinco VPS encendidos.|
 
-**Tabla 1. Requisitos y criterios de aceptación.**
+### Diferencias entre los datos
 
-| ID | Requisito | Criterio de aceptación | Resultado |
-| --- | --- | --- | --- |
-| RF-01 | Plano de control con tres controladores y etcd | `k0s etcd member-list` muestra tres miembros y `/readyz` responde `ok` | Cumplido |
-| RF-02 | Dos trabajadores listos | `kubectl get nodes` muestra cortez2 y vm-debian en `Ready` | Cumplido |
-| RF-03 | Red privada entre los cinco nodos | Cada nodo alcanza a los otros cuatro; 20/20 enlaces | Cumplido |
-| RF-04 | Aplicación replicada | `prod/web` con 2/2 pods `Running` y `Ready` | Cumplido |
-| RF-05 | Publicación estable | NodePort 30080 responde HTTP 200 desde fuera del clúster | Cumplido |
-| RF-06 | Acceso administrativo estable | kubectl funciona por HAProxy y por la IP WireGuard de un controlador | Cumplido |
-| RF-07 | Tolerancia a fallo de un controlador | El API y la aplicación siguen disponibles tras detener un controlador | Cumplido |
-| RF-08 | Mantenimiento sin corte | El drenaje de un trabajador respeta el PDB y mantiene 2/2 réplicas | Cumplido |
-| RF-09 | Seguridad de admisión | Un pod privilegiado es rechazado por PSA `restricted` | Cumplido |
-| RF-10 | Segmentación de red | La denegación por defecto bloquea egreso HTTP y API; el DNS funciona | Cumplido |
-| RF-11 | Respaldo del estado | `k0s backup` genera un archivo con etcd y PKI, con hash registrado | Cumplido |
-| RF-12 | Restauración validada | La restauración en directorio aislado reconstruye etcd, PKI y manifiestos | Cumplido |
-| RNF-01 | No interrumpir servicios previos | poste.io, MariaDB, Apache, Squid y Docker siguen activos | Cumplido |
-| RNF-02 | Recursos contenidos | La app usa 25m/32Mi por réplica y límites de 200m/96Mi | Cumplido |
-| RNF-03 | Reproducibilidad | Configuración y comandos versionados en el repositorio | Cumplido |
-| RNF-04 | Documentación | Informe, guía, evidencias, manuales y presentación publicados | Cumplido |
+El registro histórico se obtuvo desde un servidor de la malla contra NodePort. En la prueba actual el cliente utiliza HTTPS por Render y recibe un identificador de la instancia. Los puntos de origen, el camino, el protocolo de acceso y la composición del clúster cambiaron. Restar sus medias no permite medir una mejora de rendimiento.
 
-**Requisitos no funcionales de disponibilidad.** Se fijó como objetivo la continuidad ante el fallo de **un** controlador y ante el mantenimiento de **un** trabajador. No se prometió continuidad ante la caída simultánea de dos controladores, porque etcd pierde el quórum, ni ante la caída de los dos trabajadores, porque no quedaría capacidad de cómputo.
+[Antecedentes de operación en la revisión anterior](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/ce70384/docs/evidencias.md)
 
-## 3. Visión general de la arquitectura
+[Serie interna histórica de 40 peticiones](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/http-20261211.csv)
 
-La solución se organiza en cuatro planos:
+[Serie externa actual de 15 peticiones](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/pruebas-continuidad.csv)
 
-- **Plano de administración:** estación del administrador, kubeconfig y HAProxy en cortez2.
-- **Plano de control:** tres controladores con API, scheduler, controller-manager y etcd.
-- **Plano de datos:** dos trabajadores con kubelet, containerd, kube-router, kube-proxy y los pods.
-- **Plano de red:** malla WireGuard `10.203.77.0/24`, pods `10.244.0.0/16` y services `10.96.0.0/12`.
+## Arquitectura del sistema
 
-La Figura 1 muestra la arquitectura general implementada.
+![Figura 1. Las tres rutas comparten servidores, pero tienen dependencias y criterios de salud propios.](diagramas/informe/fig01-arquitectura-general.png)
 
-![Figura 1. Arquitectura general del clúster: administración, plano de control, trabajadores y publicación de la aplicación.](diagramas/informe/fig01-arquitectura-general.png)
+Figura 1. Las tres rutas comparten servidores, pero tienen dependencias y criterios de salud propios. [Archivo de draw.io](diagramas/informe/fig01-arquitectura-general.drawio)
 
-**Figura 1. Arquitectura general del clúster.** El administrador accede por HAProxy o por la malla; los controladores concentran el API y etcd; los trabajadores ejecutan las cargas y publican el NodePort. La malla WireGuard transporta todo el tráfico del clúster.
+### Decisión de diseño
 
-### 3.1 Principios de diseño
+El Deployment prod/web permite modificar el número de réplicas sobre los dos nodos de aplicación. El DaemonSet web-local coloca una instancia en cada servidor habilitado. Esta separación permite enseñar el escalado sin alterar la distribución de la prueba de continuidad.
 
-1. **Separar control y datos.** Los controladores no ejecutan kubelet ni pods. Esto reduce la superficie de ataque y evita que una carga con poca memoria compita con etcd.
-2. **Usar la red como base de la confianza.** Todo el tráfico del clúster viaja por `wg0`; los puertos internos se abren solo al rango `10.203.77.0/24`.
-3. **No depender de una IP fija para el API.** NLLB permite que kubelet y konnectivity lleguen a cualquier controlador; HAProxy ofrece un punto estable para el administrador.
-4. **Mantener la aplicación sin estado y replicada.** Dos réplicas con PDB y dispersión suave permiten sobrevivir al mantenimiento de un trabajador.
-5. **Aplicar seguridad por capas y verificar con pruebas negativas.** No basta con declarar políticas: se comprobó que rechazan lo que deben rechazar.
-6. **Documentar los límites.** La honestidad sobre el NAT, la memoria y el punto único de HAProxy forma parte del diseño.
+El punto de entrada de /web está en Render. Cada pod abre una comunicación HTTPS saliente y obtiene peticiones destinadas únicamente a su nginx local. El servicio no necesita buscar un nuevo pod por el API para responder a cada solicitud.
 
-### 3.2 Flujo de una petición
+### Dependencia compartida
 
-Una petición externa sigue este recorrido:
+La disponibilidad de Render, del DNS y de la salida a Internet del servidor superviviente sigue siendo necesaria. Los cinco enlaces llegan al mismo servicio externo.
 
-1. El cliente envía HTTP al NodePort `30080` de cortez2.
-2. kube-proxy aplica las reglas de iptables/conntrack y traduce el Service `web` a un pod.
-3. Si el pod elegido está en cortez2, el tráfico llega por `kube-bridge`; si está en vm-debian, kube-router envía el paquete por `wg0`.
-4. WireGuard cifra el paquete y lo entrega al peer de vm-debian, cuyo `AllowedIPs` incluye `10.244.1.0/24`.
-5. La respuesta vuelve por el mismo camino, manteniendo el estado de conntrack.
+## Inventario de los cinco nodos
 
-La Figura 4 detalla este flujo y la Figura 2 muestra la malla que lo hace posible.
+La migración sustituyó los dos trabajadores anteriores por debian-ivan y debian-shadu. Cada nuevo trabajador dispone de dos CPU virtuales y aproximadamente 903 MiB visibles para el sistema operativo. El cambio priorizó la capacidad de proceso y el aislamiento de las cargas frente a otros servicios.
 
-## 4. Infraestructura
+|Nodo|Función|vCPU|RAM MiB|wg0|
+|---|---|---|---|---|
+|huallpa|Control|1|1973|.11|
+|vilca|Control|1|1973|.12|
+|bedoya|Control|1|1967|.13|
+|debian-ivan|Aplicación|2|903|.23|
+|debian-shadu|Aplicación|2|903|.24|
 
-### 4.1 Inventario de nodos
+Las direcciones corresponden al último octeto de 10.203.77.0/24. Los nombres completos de los controladores registrados terminan en .sytes.net. La memoria indicada es la memoria total visible, distinta de la que Kubernetes puede asignar a cargas.
 
-La Tabla 2 resume el inventario real. Los recursos se obtuvieron del sistema operativo y de la API de Kubernetes; el porcentaje de disco corresponde al momento del levantamiento.
+### Cómo identificar los roles
 
-**Tabla 2. Inventario de los cinco VPS.**
+~~~
+k0s kubectl get nodes -o wide
+k0s kubectl top nodes
+k0s etcd member-list
+~~~
 
-| Nodo | Rol | IP WireGuard | vCPU | RAM | Swap | Disco / uso | Sistema operativo | Servicios previos |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| huallpa | Controlador + etcd | `10.203.77.11` | 1 | ~1973 MiB | 1 GB | 15 GB / 48 % | Debian 13 (trixie) | MariaDB, Apache, Docker |
-| vilca | Controlador + etcd | `10.203.77.12` | 1 | ~1973 MiB | ~1.5 GB | 49 GB / 14 % | Debian 13 (trixie) | poste.io (correo) |
-| bedoya | Controlador + etcd | `10.203.77.13` | 1 | ~1967 MiB | 1 GB | 30 GB / 21 % | Debian 12 (bookworm) | MariaDB, Squid, Docker |
-| cortez2 | Trabajador + HAProxy | `10.203.77.21` | 1 | ~960 MiB | ~2.5 GB | 25 GB / 33 % | Debian 12 (bookworm) | MariaDB, HAProxy |
-| vm-debian | Trabajador (NAT) | `10.203.77.22` | 2 | ~903 MiB | 2 GB | 30 GB / 33 % | Debian 12 (bookworm) | poste.io |
+Los tres nodos control-plane participan en la gestión del clúster. Conservan la restricción NoSchedule para las cargas ordinarias. El DaemonSet de continuidad tiene una tolerancia específica. Los dos nodos worker llevan la etiqueta rol=aplicacion para recibir las réplicas del Deployment.
 
-Los nombres de nodo conservan el nombre del host y el sufijo de dominio interno del proveedor. En la API aparecen como `huallpa.sytes.net`, `vilca.sytes.net`, `bedoya.sytes.net`, `cortez2.sytes.net` y `vm-debian`; en este informe se usan los nombres cortos.
+### Capacidad de fallo
 
-### 4.2 Recursos y presupuesto de memoria
+Cinco nodos registrados representan cinco máquinas del laboratorio. Las dependencias físicas del proveedor y la ubicación compartida de algunos servidores impiden deducir que correspondan a cinco zonas de disponibilidad independientes.
 
-Los trabajadores son el recurso más escaso. La capacidad y la memoria asignable reportadas por Kubernetes fueron:
+## Presupuesto de recursos
 
-- **cortez2:** 1 vCPU y 983 732 Ki de capacidad; 881 332 Ki asignables (~861 MiB).
-- **vm-debian:** 2 vCPU y 925 204 Ki de capacidad; 822 804 Ki asignables (~803 MiB).
+El DaemonSet incorpora dos contenedores por VPS. El contenedor nginx solicita 5 milésimas de CPU y 8 MiB de RAM. El proceso relay solicita 5 milésimas y 16 MiB. La suma solicitada por instancia es 10 milésimas de CPU y 24 MiB. Los valores representan reservas declaradas y no consumo medido.
 
-La aplicación solicita 32 MiB por réplica y limita 96 MiB. Con dos réplicas, el consumo garantizado es de 64 MiB, pero el uso real de nginx, CoreDNS, kube-router, kube-proxy, konnectivity y metrics-server es mayor. Por eso se añadió swap y se ajustó `vm.swappiness=10`, y por eso no se programaron cargas adicionales.
+|Carga|CPU solicitada|RAM solicitada|Límite RAM|
+|---|---|---|---|
+|nginx local|5 mCPU|8 MiB|32 MiB|
+|relay local|5 mCPU|16 MiB|48 MiB|
+|Un pod web-local|10 mCPU|24 MiB|80 MiB|
+|Cinco pods locales|50 mCPU|120 MiB|400 MiB|
+|Cuatro pods prod/web|100 mCPU|128 MiB|384 MiB|
 
-### 4.3 Swap y perfil de kubelet
+### Efecto en los trabajadores
 
-Kubernetes prefiere nodos sin swap, pero en un laboratorio con menos de 1 GB de RAM es preferible tolerarla antes que provocar reinicios por falta de memoria. Se creó un archivo de swap en los cinco nodos y se añadió un perfil de kubelet:
+Un trabajador con dos réplicas de prod/web y una instancia de continuidad reserva para estas cargas 60 mCPU y 88 MiB. También necesita recursos para el sistema operativo, el motor de contenedores, la red y los componentes auxiliares. Ivan aloja además HAProxy.
 
-```yaml
-workerProfiles:
-  - name: lab-swap
-    values:
-      failSwapOn: false
-      memorySwap:
-        swapBehavior: LimitedSwap
-```
+### Control de saturación
 
-`LimitedSwap` permite que los pods usen swap de forma limitada, sin que el kubelet desactive el nodo por tener swap activa. El parámetro `vm.swappiness=10` reduce la tendencia del kernel a expulsar páginas de memoria al disco.
+Revisa la columna de memoria de kubectl top nodes y los eventos de programación antes de escalar. Un pod Pending puede indicar falta de capacidad o un selector sin coincidencias. Si hay reinicios, consulta el motivo del último estado y los límites del contenedor. La suma de límites no permite deducir el consumo real en un instante.
 
-> **Lectura correcta del swap.** El swap no sustituye la RAM: aumenta la probabilidad de sobrevivir a un pico, a costa de latencia. Para producción se recomendaría al menos 2 vCPU y 4 GB de RAM por trabajador, sin swap.
+## Malla privada y rutas de pods
 
-### 4.4 Restricciones de la infraestructura
+![Figura 2. Las direcciones de nodo, los alias de acceso y las subredes de pods cumplen funciones distintas.](diagramas/informe/fig02-malla-wireguard.png)
 
-- **Sin red privada del proveedor.** Los VPS solo se comunican por sus IP públicas; la malla WireGuard es la red privada del clúster.
-- **Sin balanceador externo.** No había un servicio de load balancer del proveedor ni una IP virtual compartida; HAProxy en cortez2 cubre el acceso administrativo.
-- **vm-debian detrás de NAT.** Su IP pública no reenvía el NodePort; el tráfico entrante se publica por cortez2.
-- **Servicios previos irrenunciables.** Vilca aloja correo y huallpa/bedoya alojan bases de datos y servicios web; el clúster tuvo que convivir con ellos.
-- **Reloj y DNS del host.** Se mantuvo la sincronización horaria del sistema; etcd es sensible a desviaciones de reloj.
+Figura 2. Las direcciones de nodo, los alias de acceso y las subredes de pods cumplen funciones distintas. [Archivo de draw.io](diagramas/informe/fig02-malla-wireguard.drawio)
 
-## 5. Diseño de la red
+Cada nodo tiene cuatro pares WireGuard. El conjunto forma diez pares únicos y veinte sentidos de comunicación. La dirección .21 sigue siendo la entrada administrativa de HAProxy en Ivan. La dirección .22 es un alias de Shadu. Las IP que devuelve kubectl para esos nodos son .23 y .24.
 
-### 5.1 Direccionamiento
+### Qué ocurre al reemplazar un nodo
 
-**Tabla 3. Plan de direccionamiento.**
+La subred de pods pertenece al nodo registrado. Si se vuelve a crear, hay que consultar su nuevo podCIDR, revisar AllowedIPs en cada par y comprobar las rutas de retorno. Una prueba entre direcciones wg0 puede funcionar aunque falte una ruta de pods.
 
-| Red | CIDR | Uso |
-| --- | --- | --- |
-| Malla WireGuard | `10.203.77.0/24` | Nodos del clúster y tráfico de administración |
-| Nodos | `10.203.77.11`–`10.203.77.13`, `.21`, `.22` | Direcciones estables de los cinco nodos |
-| Pods | `10.244.0.0/16` | Subred global de pods |
-| Pods cortez2 | `10.244.0.0/24` | Subred local del trabajador 1 |
-| Pods vm-debian | `10.244.1.0/24` | Subred local del trabajador 2 |
-| Services | `10.96.0.0/12` | Direcciones virtuales de Service |
-| API ClusterIP | `10.96.0.1` | Service `kubernetes` |
-| DNS ClusterIP | `10.96.0.10` | CoreDNS |
-| Service web | `10.104.150.3` | Service `prod/web` |
+~~~
+k0s kubectl get nodes -o custom-columns=NODE:.metadata.name,CIDR:.spec.podCIDR
+~~~
 
-### 5.2 Malla WireGuard
+## Verificar las rutas y el retorno
 
-Cada nodo tiene una interfaz `wg0` con su dirección `/24`, escucha en UDP `51820` y declara a los otros cuatro como peers. Las claves privadas se generaron en cada VPS y nunca salieron de él; solo se intercambiaron las claves públicas. La Figura 2 representa la malla.
+Habilita UDP 51820 entre pares en los filtros del proveedor y del host. En Ivan y Shadu se usaron direcciones privadas del proveedor para el enlace entre ambos. Cuando un extremo se encuentra detrás de NAT, el inicio de tráfico desde ambos lados ayuda a establecer el retorno.
 
-![Figura 2. Malla WireGuard de cinco nodos con veinte rutas verificadas.](diagramas/informe/fig02-malla-wireguard.png)
+~~~
+systemctl enable --now wg-quick@wg0
+ip -br address show wg0
+wg show wg0 latest-handshakes
+ip route show dev wg0
+~~~
 
-**Figura 2. Malla WireGuard.** Diez enlaces físicos y veinte rutas dirigidas; cada nodo declara cuatro peers. Los trabajadores incluyen su subred de pods en `AllowedIPs`.
+Desde cada nodo prueba las otras cuatro IP. La prueba completa comprende 20 sentidos. Un handshake antiguo se interpreta junto con el tráfico reciente. No compartas salidas que expongan identidades o direcciones públicas.
 
-Parámetros usados en todos los nodos:
+### Rutas de respaldo
 
-```ini
+Table = off evita que wg-quick instale rutas automáticas en competencia con kube-router. En la migración se observaron anuncios incompletos. Se configuraron rutas de respaldo con métrica 500 hacia las subredes remotas. Por ejemplo, desde Ivan hacia la red de pods de huallpa se utiliza la ruta siguiente.
+
+~~~
+ip route replace 10.244.3.0/24 via 10.203.77.11 dev wg0 metric 500
+ip route get 10.244.3.2
+~~~
+
+Para persistirla, utiliza la instrucción PostUp correspondiente en la sección Interface de wg0.conf. Comprueba primero la subred asignada. No instales como remota la subred del propio nodo.
+
+### Control tras un cambio
+
+Verifica CoreDNS, el servidor de métricas y una petición HTTP entre equipos. Si solo falla una dirección de pod, comprueba la ruta y el permiso del par en ambos sentidos.
+
+## Matriz de comunicaciones
+
+|Flujo|Protocolo|Finalidad|
+|---|---|---|
+|Pares WireGuard|UDP 51820|Transporte privado cifrado.|
+|Cliente a HAProxy|TCP 6443|Acceso administrativo por .21.|
+|HAProxy a los API|TCP 6443|Conexión con un controlador preparado.|
+|Miembros etcd|TCP 2380|Replicación entre los tres miembros.|
+|Cliente local etcd|TCP 2379|Acceso al almacén de estado.|
+|Métricas a kubelet|TCP 10250|Consulta autenticada de recursos.|
+|Malla a prod/web|TCP 30080|Entrada interna por NodePort.|
+|relay a Render|TCP 443|Enlace HTTPS iniciado desde el nodo.|
+|relay a nginx|TCP 8080|Comunicación por loopback dentro del pod.|
+
+### Verificación de un problema de conectividad
+
+Distingue el puerto del servicio del puerto del contenedor. Un HTTP 200 en .23:30080 valida el acceso a prod/web, pero no comprueba el proceso relay. Del mismo modo, /web puede responder aunque el API administrativo haya perdido su entrada centralizada.
+
+La tabla identifica los flujos principales del ensayo. Antes de cambiar un cortafuegos se deben revisar también los componentes habilitados por la versión instalada de k0s, la red del proveedor y las reglas de retorno. No se requiere publicar la interfaz local de nginx en Internet.
+
+## Quórum y disponibilidad del API
+
+![Figura 3. Un API preparado, una entrada alcanzable y una mayoría de etcd son condiciones diferentes.](diagramas/informe/fig03-plano-control.png)
+
+Figura 3. Un API preparado, una entrada alcanzable y una mayoría de etcd son condiciones diferentes. [Archivo de draw.io](diagramas/informe/fig03-plano-control.drawio)
+
+El agente de vilca consulta /readyz directamente en cada controlador y por la dirección .21 de HAProxy. Una respuesta ok por el balanceador confirma que al menos una conexión alcanzó un API preparado. La lista de miembros de etcd refleja la configuración y puede incluir procesos temporalmente apagados.
+
+### Tolerancia del plano de control
+
+Dos de los tres miembros de etcd forman mayoría. Si se pierde uno, los otros dos pueden confirmar operaciones mientras mantengan comunicación. Con un solo miembro no se pueden confirmar cambios. Un nginx ya iniciado podría seguir atendiendo peticiones durante ese intervalo si conserva su conexión saliente.
+
+## Comprobaciones del plano de control
+
+Las siguientes órdenes se ejecutan desde un controlador con acceso administrativo. Consulta cada extremo para distinguir entre la pérdida de un API y una avería en el camino hacia el balanceador.
+
+~~~
+for ip in 11 12 13 21; do
+  echo "Comprobando $ip"
+  k0s kubectl --server=https://10.203.77.$ip:6443 --request-timeout=5s get --raw=/readyz
+done
+k0s etcd member-list
+~~~
+
+### Comprobación de admisión
+
+Una operación de prueba permite verificar la ruta de autenticación, autorización y admisión sin crear un objeto persistente. Se requiere permiso de creación en el espacio de nombres. La opción dry-run evita confirmar una escritura real en etcd.
+
+~~~
+k0s kubectl --server=https://10.203.77.21:6443 -n prod \
+  create configmap prueba-upt-$(date +%s) --dry-run=server
+~~~
+
+### Interpretación conjunta
+
+Si responde cada IP de control y falla .21, revisa HAProxy y la dirección de Ivan. Si únicamente falla un extremo, comprueba el proceso k0scontroller del equipo correspondiente y el retorno por WireGuard. Una lista de tres miembros no basta para diagnosticar la pérdida de mayoría.
+
+La prueba de admisión no mide el tiempo de confirmación de una transacción. Para comprobar la persistencia haría falta crear, consultar y retirar un objeto autorizado en un entorno de ensayo.
+
+## Dos aplicaciones con objetivos distintos
+
+|Propiedad|Aplicación escalable|Página de continuidad|
+|---|---|---|
+|Espacio de nombres|prod|continuidad|
+|Objeto|Deployment web|DaemonSet web-local|
+|Distribución|Dos trabajadores|Cinco nodos habilitados|
+|Estado observado|Cuatro pods disponibles|Cinco pods disponibles|
+|Entrada|NodePort 30080|Render, ruta /web|
+|Comprobación|Réplicas y HTTP interno|Origen, código e identificador|
+
+### Por qué no se multiplican los nodos al escalar
+
+El planificador puede colocar dos réplicas en el mismo trabajador. Si esa máquina deja de responder, ambas podrían perderse a la vez. La distribución por nodo del DaemonSet reduce esa dependencia para el contenido de continuidad.
+
+### Cómo leer los resultados
+
+El panel muestra 4/4 cuando el Deployment tiene las cuatro réplicas solicitadas disponibles. En otra sección, 5/5 indica que Render ve cinco enlaces habilitados. Durante el filtro de rutas, el segundo contador baja a 1/5 aunque Kubernetes aún informe de cinco pods.
+
+~~~
+k0s kubectl -n prod get deployment web
+k0s kubectl -n continuidad get ds web-local
+k0s kubectl -n continuidad get pods -o wide
+~~~
+
+[Manifiesto del DaemonSet](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/kubernetes/continuidad/daemonset.yaml)
+
+## Recorrido de una solicitud externa
+
+![Figura 4. La instancia receptora devuelve el identificador generado para esa petición concreta.](diagramas/informe/fig04-red-pods.png)
+
+Figura 4. La instancia receptora devuelve el identificador generado para esa petición concreta. [Archivo de draw.io](diagramas/informe/fig04-red-pods.drawio)
+
+### Del navegador al contenedor
+
+El cliente consulta /web. Render elige un enlace que haya informado de una instancia sana. El proceso relay del pod recibe el identificador, realiza una consulta local en 127.0.0.1:8080 y devuelve la respuesta al servicio de Render. El contenido permite identificar el nodo mediante la cabecera X-UPT-Node y el texto de la página.
+
+### Si un enlace no responde
+
+Render intenta otro destino dentro de su plazo de espera. Cuando no obtiene una respuesta válida puede devolver HTTP 503. El navegador puede mostrar esa incidencia aunque el API de Kubernetes esté operativo.
+
+[Consultar ahora /web](https://upt-k0s-control.onrender.com/web)
+
+## Selección de enlaces en Render
+
+El servicio de control conserva en memoria un registro de enlaces y peticiones pendientes. Cada proceso relay abre desde el pod una consulta HTTPS a /edge/poll. Si no hay trabajo, el servicio puede devolver una respuesta vacía y el enlace se renueva. Esta dirección de conexión evita exigir una IP pública entrante por cada nginx.
+
+### Tiempos del código desplegado
+
+|Parámetro|Valor|Interpretación|
+|---|---|---|
+|Consulta pendiente|6 s|El servidor libera la espera sin trabajo.|
+|Vigencia del enlace|14,5 s|Una señal antigua deja de contar como disponible.|
+|Espera por destino|2,2 s|Plazo para recibir el identificador esperado antes de intentar otro.|
+|Bucle de selección|8,5 s|Presupuesto comprobado al comienzo de cada intento.|
+|Filtro del panel|30 s|Duración programada de la selección de un solo destino.|
+
+Estos parámetros son condiciones del algoritmo y no una garantía del tiempo de respuesta. Una petición que ya está esperando puede finalizar después de que se haya agotado el presupuesto del bucle.
+
+### Manejo de errores
+
+Al alcanzar doce solicitudes activas, el servidor puede responder 429. Cuando no se obtiene una respuesta válida se devuelve 503. Tras reiniciar el servicio se pierden los contadores en memoria y los agentes deben volver a conectarse.
+
+[Código de selección y verificación](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/operacion/continuidad.cjs)
+
+## Seguridad y límites de acceso
+
+![Figura 5. Una visita a /web no requiere las credenciales de operación del clúster.](diagramas/informe/fig05-seguridad.png)
+
+Figura 5. Una visita a /web no requiere las credenciales de operación del clúster. [Archivo de draw.io](diagramas/informe/fig05-seguridad.drawio)
+
+El operador introduce su clave en el panel. El servicio comprueba el verificador antes de aceptar operaciones. Las instancias de continuidad usan claves distintas. El proceso relay monta solo el archivo asociado a su nodo y carece de token automático de la cuenta de servicio de Kubernetes.
+
+### Durante la exposición
+
+Inicia sesión antes de proyectar. Evita mostrar archivos de credenciales y salidas de Secrets. Cierra la sesión al terminar. La selección de un único destino afecta a todos los visitantes de /web durante el ensayo, por lo que debe anunciarse antes de activarla.
+
+El agente de vilca conserva privilegios administrativos para las operaciones permitidas. Su mantenimiento y el acceso al repositorio de despliegue requieren un control especial.
+
+## Políticas de la aplicación
+
+El espacio prod aplica restricciones de seguridad y una política de denegación inicial. Las excepciones habilitan la resolución DNS por TCP y UDP hacia CoreDNS y el tráfico de entrada necesario para el contenedor web. Las reglas deben evaluarse sobre el puerto del contenedor y las etiquetas que seleccionan cada pod.
+
+~~~
+k0s kubectl -n prod get networkpolicy
+k0s kubectl -n prod describe networkpolicy allow-web-ingress
+k0s kubectl -n prod get pods --show-labels
+~~~
+
+### Diferencia con continuidad
+
+El espacio continuidad aplica el perfil restricted. El manifiesto de web-local evita la ejecución como administrador, retira capacidades adicionales y configura el sistema de archivos raíz como solo lectura. Un volumen temporal permite a nginx escribir el PID y archivos de trabajo. El contenedor escucha únicamente en el loopback compartido del pod.
+
+El perfil de seguridad de pods no sustituye las políticas de red. Las políticas del espacio prod no se heredan automáticamente en continuidad. Si se limita el tráfico saliente de este último espacio, se deben preservar las consultas de nombres del nodo y la conexión HTTPS hacia Render.
+
+### Verificación de configuración
+
+Revisa la etiqueta de seguridad del espacio y la cuenta de servicio antes de añadir componentes auxiliares. Una prueba con el panel operativo no demuestra que se hayan bloqueado todos los destinos no autorizados.
+
+~~~
+k0s kubectl get ns prod continuidad --show-labels
+k0s kubectl -n continuidad describe ds web-local
+~~~
+
+## Orden de implementación
+
+![Figura 6. La secuencia permite separar fallos de red, de administración y de publicación.](diagramas/informe/fig06-secuencia-implementacion.png)
+
+Figura 6. La secuencia permite separar fallos de red, de administración y de publicación. [Archivo de draw.io](diagramas/informe/fig06-secuencia-implementacion.drawio)
+
+La instalación parte de cinco máquinas Debian con acceso administrativo, hora sincronizada y salida HTTPS. Se prepara la malla y se comprueba cada par antes de construir el clúster. Las direcciones privadas se mantienen estables durante la instalación.
+
+El servicio web de continuidad se despliega después de confirmar el estado de los cinco nodos. Su configuración necesita las claves individuales de los enlaces, el servicio de Render y la URL que utilizará el proceso relay. En una instalación independiente se deben sustituir las direcciones del laboratorio.
+
+[Consultar los archivos de continuidad](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/tree/main/kubernetes/continuidad)
+
+## Preparación de los servidores Debian
+
+Usa una sesión administrativa por equipo. Los comandos de sistema suponen privilegios de administrador. Antes de intervenir guarda una copia de la configuración de red y confirma una vía de recuperación del proveedor. Para un despliegue nuevo asigna nombres únicos y comprueba la hora.
+
+~~~
+hostname -f
+nproc
+free -m
+df -h /var
+timedatectl status
+apt-get update
+apt-get install -y wireguard-tools curl ca-certificates conntrack ipset socat iptables
+~~~
+
+### Recursos del laboratorio
+
+Los dos nuevos trabajadores tienen 2 vCPU, un disco de 32 GB y 2 GiB de intercambio. El perfil lab-swap permite el arranque de kubelet con intercambio activo y configura LimitedSwap. La memoria de intercambio no aumenta la RAM asignable de los pods.
+
+~~~
+swapon --show
+systemctl is-active systemd-timesyncd
+~~~
+
+### Preparación del equipo de administración
+
+Prepara k0sctl, una clave SSH privada de administración y un archivo de configuración adaptado. Comprueba que las cuentas de destino pueden utilizar sudo según corresponda. Valida cada identidad SSH por un canal de confianza. Evita incluir contraseñas en archivos versionados.
+
+[Plantilla de configuración del clúster](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/kubernetes/k0sctl.yaml)
+
+## Configurar WireGuard
+
+Genera un par de claves diferente en cada equipo nuevo. Conserva las claves existentes si se trata de una actualización. El siguiente ejemplo crea una pareja solo cuando no existe la clave privada de ese ejemplo.
+
+~~~
+install -d -m 700 /etc/wireguard
+cd /etc/wireguard
+umask 077
+test -s upt.key || wg genkey > upt.key
+wg pubkey < upt.key > upt.pub
+~~~
+
+### Ejemplo de interfaz para Ivan
+
+Crea /etc/wireguard/wg0.conf con permisos 600. Sustituye los campos entre ángulos. El ejemplo contiene un par de los cuatro necesarios. Añade los de vilca, bedoya y Shadu con sus propias claves y direcciones.
+
+~~~
 [Interface]
-Address = 10.203.77.NN/24
+Address = 10.203.77.23/24, 10.203.77.21/32
+PrivateKey = <clave privada local>
 ListenPort = 51820
-PrivateKey = <clave-privada-local>
 MTU = 1420
-SaveConfig = false
 Table = off
-```
-
-```ini
 [Peer]
-PublicKey = <clave-publica-del-peer>
-AllowedIPs = 10.203.77.XX/32
-Endpoint = IP_PUBLICA_DEL_PEER:51820
+PublicKey = <clave pública de huallpa>
+Endpoint = <extremo de huallpa>:51820
+AllowedIPs = 10.203.77.11/32, 10.244.3.0/24
 PersistentKeepalive = 25
-```
+~~~
 
-En los peers que corresponden a trabajadores, `AllowedIPs` añade la subred de pods:
+En el primer arranque pueden no existir subredes de pods. Inclúyelas al verificar los valores reales de podCIDR. Los pares que apuntan a Ivan o Shadu deben incluir también el alias correspondiente.
 
-- cortez2: `10.203.77.21/32, 10.244.0.0/24`
-- vm-debian: `10.203.77.22/32, 10.244.1.0/24`
+## Construir el clúster con k0s
 
-### 5.3 Cryptokey routing y `Table = off`
+La versión ensayada fue v1.37.3+k0s.0. Para una instalación nueva, adapta kubernetes/k0sctl.yaml. Revisa cuentas, rutas de claves, nombres DNS y las direcciones incluidas en el certificado del API. El alias .21 debe figurar en los nombres alternativos para que los clientes validen HAProxy.
 
-WireGuard no es un túnel genérico: aplica **cryptokey routing**. Un paquete solo se acepta si la dirección de origen coincide con el `AllowedIPs` del peer que lo envía, y solo se envía a un peer si el destino está dentro de su `AllowedIPs`. Por eso no basta con que exista una ruta `10.244.1.0/24 via 10.203.77.22 dev wg0`; además, el peer de vm-debian debe permitir esa subred. Si `AllowedIPs` solo contiene la IP del nodo, los paquetes hacia los pods se descartan aunque la ruta exista.
+### Roles y direcciones
 
-`Table = off` evita que `wg-quick` cree rutas para los `AllowedIPs` y compita con kube-router. Las rutas de pods las instala kube-router, que conoce la topología del clúster. En cortez2 y vm-debian se observaron rutas como:
+Los tres controladores usan controller+worker y el perfil lab-swap. Cada kubelet registra su IP privada con --node-ip. Cada controlador conserva su dirección propia de etcd y la restricción de programación de control-plane. Los otros dos equipos usan worker, el mismo perfil y la etiqueta rol=aplicacion.
 
-```text
-10.244.0.0/24 dev kube-bridge proto kernel scope link src 10.244.0.1
-10.244.1.0/24 via 10.203.77.22 dev wg0 proto 17
-```
+~~~
+k0sctl apply --config kubernetes/k0sctl.yaml --dry-run
+k0sctl apply --config kubernetes/k0sctl.yaml
+~~~
 
-```text
-10.244.0.0/24 via 10.203.77.21 dev wg0 proto 17
-10.244.1.0/24 dev kube-bridge proto kernel scope link src 10.244.1.1
-```
+Revisa el plan antes de ejecutar la segunda línea. Estos comandos corresponden al equipo de administración con acceso a la malla. En un controlador ya instalado, usa la siguiente comprobación local.
 
-El `proto 17` identifica las rutas instaladas por kube-router. La combinación de rutas y `AllowedIPs` es lo que permite la comunicación pod a pod entre trabajadores.
+~~~
+k0s status
+k0s kubectl get nodes -o wide
+k0s kubectl -n kube-system get ds
+k0s etcd member-list
+~~~
 
-### 5.4 Latencias medidas
+### Condición para avanzar
 
-La Tabla 4 registra las latencias de ida y vuelta dentro de la malla. Los valores son orientativos y dependen del enlace del proveedor y de la ubicación de los VPS.
+Deben figurar tres control-plane y dos worker en Ready. Espera a que kube-proxy, kube-router y konnectivity-agent tengan cinco instancias listas. Si un perfil o una ruta no coincide, corrige ese equipo antes de continuar.
 
-**Tabla 4. Latencia entre nodos de la malla (ms).**
+[Configuración de k0sctl](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/kubernetes/k0sctl.yaml)
 
-| Origen | vilca | bedoya | cortez2 | vm-debian |
-| --- | --- | --- | --- | --- |
-| huallpa | 33 | 34 | 33 | 128 |
-| vilca | — | 2.8 | 0.7 | 119 |
-| bedoya | 34 | — | 1.2 | 88 |
-| cortez2 | 33 | 0.6 | — | 120 |
-| vm-debian | 128 | 119 | 88 | — |
+## Transición de controladores dedicados
 
-La latencia de vm-debian es la más alta, coherente con su ubicación y su NAT. Para la aplicación de demostración no representa un problema; para cargas sensibles a latencia habría que elegir nodos en la misma región.
+La primera versión exponía únicamente dos objetos Node. Los tres controladores ya ejecutaban el API y etcd, pero no registraban kubelet. Para conservar los datos de etcd se habilitó la función de trabajador sin reinstalar el clúster.
 
-### 5.5 Matriz de puertos
+### Procedimiento ejecutado
 
-**Tabla 5. Puertos del clúster y exposición.**
+1. Se comprobaron /readyz en los tres API y el acceso por HAProxy. Se conservó la unidad original de k0scontroller. Se trabajó en el orden bedoya, huallpa y vilca.
 
-| Puerto | Protocolo | Nodo | Origen permitido | Función |
-| --- | --- | --- | --- | --- |
-| 51820 | UDP | Todos | Peers de la malla | WireGuard |
-| 22 | TCP | Todos | Administración | SSH |
-| 6443 | TCP | Controladores | `10.203.77.0/24` | API de Kubernetes |
-| 6443 | TCP | cortez2 | Internet y malla | HAProxy hacia el API |
-| 9443 | TCP | Controladores | `10.203.77.0/24` | API de unión de k0s |
-| 2379 | TCP | Controladores | `10.203.77.0/24` | Cliente de etcd |
-| 2380 | TCP | Controladores | `10.203.77.0/24` | Réplica de etcd (Raft) |
-| 8132 | TCP | Controladores | `10.203.77.0/24` | Konnectivity |
-| 10250 | TCP | Trabajadores | `10.203.77.0/24` | Kubelet |
-| 30080 | TCP | Trabajadores | Internet y malla | NodePort de la aplicación |
-| 8099 | TCP | Trabajadores | Malla / local | Métricas de kube-router |
-| 8404 | TCP | cortez2 | `127.0.0.1` | Estadísticas de HAProxy |
+2. Mediante una extensión local de systemd se mantuvieron los argumentos originales de ExecStart y se añadieron las opciones siguientes, sustituyendo la IP por la del nodo correspondiente.
 
-> **Alcance del firewall.** En huallpa y bedoya se configuró `ufw` para permitir los puertos del clúster solo desde `10.203.77.0/24`. En vilca, cortez2 y vm-debian la política de entrada ya era permisiva y se evitó añadir reglas que pudieran afectar los servicios existentes. La tabla expresa la exposición **necesaria** del clúster, no una auditoría de todas las reglas del host. Antes de productionizar se recomienda homogeneizar el firewall y auditar los servicios previos.
+~~~
+--enable-worker --profile=lab-swap --kubelet-extra-args=--node-ip=10.203.77.13
+~~~
 
-### 5.6 DNS y balanceo local
+3. Después de recargar la unidad y reiniciar exclusivamente ese controlador se obtuvo su podCIDR. Se actualizó el par correspondiente en los demás VPS y se verificaron la salud y el servicio antes de intervenir el siguiente.
 
-CoreDNS se ejecuta con dos réplicas, una por trabajador, y responde en `10.96.0.10`. La política `allow-dns-egress` permite a los pods de `prod` consultar ese servicio en UDP/TCP 53. El resto del egreso queda denegado por `default-deny-all`.
+~~~
+systemctl cat k0scontroller
+k0s kubectl wait --for=condition=Ready node/bedoya.sytes.net --timeout=180s
+k0s kubectl -n kube-system rollout status ds/kube-router
+~~~
 
-NLLB (Node Local Load Balancing) se habilita con `type: EnvoyProxy`. En los trabajadores, Envoy escucha en `127.0.0.1:7443` para el API y en `127.0.0.1:7132` para konnectivity. Así, kubelet y konnectivity-agent tienen un destino local estable aunque cambie el controlador disponible. En los controladores no hace falta: el API local escucha en `6443` y el servicio de unión de k0s en `9443`.
+### Precaución de mantenimiento
 
-## 6. Diseño del clúster
+La extensión 80-upt-worker.conf forma parte del entorno migrado. Si se regenera la unidad con k0sctl, revisa primero los argumentos efectivos. Evita duplicar el perfil o sobrescribir el archivo de incorporación de un controlador. No ejecutes un reinicio simultáneo de los tres.
 
-### 6.1 Elección de k0s
+## Sustitución de los trabajadores
 
-Se evaluaron tres distribuciones:
+La migración se realizó por superposición. Las máquinas nuevas se incorporaron mientras las anteriores continuaban atendiendo tráfico. Se verificó la huella del binario k0s y se entregó a cada nuevo nodo un token de trabajador con diez minutos de vigencia.
 
-**Tabla 6. Comparación de distribuciones evaluadas.**
+### Secuencia de corte
 
-| Criterio | kubeadm | K3s | k0s (elegida) |
-| --- | --- | --- | --- |
-| Instalación | Manual, muchos pasos | Muy simple | Simple y declarativa con k0sctl |
-| Dependencias del host | containerd, kubelet, CNI | Binario único | Binario único, componentes embebidos |
-| Alta disponibilidad | Requiere configuración manual | etcd embebido o externo | etcd embebido, 3 controladores |
-| Balanceo local | No incluido | No incluido por defecto | NLLB con Envoy |
-| Actualizaciones | Manuales | Scripts | `k0sctl apply` |
-| Ajuste fino | Alto | Medio | Alto, con `ClusterConfig` |
-| Adecuación al laboratorio | Alta, pero más operación | Alta | Alta, con menos piezas propias |
+1. Se validaron los enlaces WireGuard de los equipos nuevos, incluso el retorno hacia las máquinas detrás de NAT. Ivan y Shadu se registraron como .23 y .24. Sus subredes se añadieron a los pares de la malla.
 
-k0s ofreció el mejor equilibrio: un solo binario, etcd embebido, NLLB listo para usar y una definición declarativa que se puede versionar. k0sctl permitió aplicar la misma configuración a los cinco nodos y repetir el despliegue.
+2. Se comprobó HAProxy en Ivan. Se habilitó la programación en los dos trabajadores nuevos y se bloquearon nuevas asignaciones en los salientes. Primero se evacuó el equipo que alojaba dos réplicas, CoreDNS y el servidor de métricas.
 
-### 6.2 Plano de control y quórum
+3. Se verificó que los volúmenes locales afectados correspondían a directorios temporales. Cuando CoreDNS recuperó la segunda réplica se evacuó el otro trabajador. Las cuatro réplicas web quedaron repartidas dos por equipo.
 
-El plano de control tiene tres controladores con etcd. etcd usa el algoritmo Raft y requiere mayoría absoluta: con tres miembros, el quórum es **2 de 3**. Esto significa:
+4. Se deshabilitó el servicio k0sworker anterior y se retiraron los objetos Node drenados. Los alias .21 y .22 se reasignaron a los servidores nuevos y se actualizaron los pares. Las IP públicas anteriores no se transfirieron.
 
-- Tolera la caída de **un** controlador.
-- No tolera la caída de **dos** controladores.
-- Durante la caída de uno, las escrituras siguen funcionando si los dos restantes se comunican.
+### Verificación posterior
 
-La Figura 3 muestra la relación entre HAProxy, el API, etcd y NLLB.
+~~~
+k0s kubectl get nodes
+k0s kubectl get deployment -A
+k0s kubectl -n prod get pods -o wide
+k0s kubectl top nodes
+~~~
 
-![Figura 3. Plano de control: HAProxy, tres API, etcd con quórum y NLLB en trabajadores.](diagramas/informe/fig03-plano-control.png)
+La pérdida transitoria de métricas en bedoya se corrigió autorizando al pod de métricas desde su dirección privada. Esta regla debe volver a comprobarse si cambia la IP de ese pod.
 
-**Figura 3. Plano de control.** HAProxy balancea el acceso administrativo; cada controlador ejecuta API, scheduler, controller-manager y etcd; los trabajadores usan Envoy local para llegar al API.
+## HAProxy en debian-ivan
 
-Los miembros de etcd observados fueron:
+Instala HAProxy en Ivan y comprueba que .21 está asociada a wg0. El ejemplo muestra las secciones de tráfico del API. Consérvalas junto a las secciones global y defaults de la instalación, con tiempos de espera definidos. Valida la sintaxis antes de activar cambios.
 
-```json
-{"members":{
-  "bedoya.sytes.net":"https://10.203.77.13:2380",
-  "huallpa.sytes.net":"https://10.203.77.11:2380",
-  "vilca.sytes.net":"https://10.203.77.12:2380"
-}}
-```
-
-### 6.3 HAProxy
-
-HAProxy se instaló en cortez2 y escucha en dos direcciones:
-
-- `10.203.77.21:6443`, para el acceso por la malla.
-- La IP pública de cortez2 en `6443`, para el acceso administrativo desde fuera.
-
-El backend tiene los tres controladores en modo TCP, con `option tcp-check` y comprobaciones cada 3 segundos (`rise 2`, `fall 2`). Las estadísticas se publican solo en `127.0.0.1:8404`. La configuración completa está en `infra/haproxy/haproxy.cfg` y en el host de cortez2.
-
-```text
+~~~
 frontend k8s-api
     bind 10.203.77.21:6443
-    bind <IP_PUBLICA_CORTEZ2>:6443
+    bind 10.203.77.23:6443
+    mode tcp
     default_backend k8s-controllers
-
 backend k8s-controllers
     mode tcp
     balance roundrobin
-    option tcp-check
-    tcp-check connect
-    server c1-huallpa 10.203.77.11:6443 check inter 3s rise 2 fall 2
-    server c2-vilca   10.203.77.12:6443 check inter 3s rise 2 fall 2
-    server c3-bedoya  10.203.77.13:6443 check inter 3s rise 2 fall 2
-```
+    server huallpa 10.203.77.11:6443 check inter 3s rise 2 fall 2
+    server vilca 10.203.77.12:6443 check inter 3s rise 2 fall 2
+    server bedoya 10.203.77.13:6443 check inter 3s rise 2 fall 2
+~~~
 
-HAProxy mejora la experiencia administrativa, pero es un **punto único** para ese camino. El plano de control sigue siendo accesible directamente por las IP WireGuard de los controladores y por NLLB desde los trabajadores. Para eliminarlo haría falta un segundo HAProxy con una IP virtual o un balanceador externo.
+### Validación de la entrada administrativa
 
-### 6.4 Componentes del clúster
+~~~
+haproxy -c -f /etc/haproxy/haproxy.cfg
+systemctl enable --now haproxy
+systemctl reload haproxy
+~~~
 
-La Tabla 7 resume los componentes observados en `kube-system` y su función.
+Configura la unidad para iniciarse después de wg-quick@wg0.service. Desde un controlador con credenciales administrativas verifica la ruta mediante el alias cubierto por el certificado.
 
-**Tabla 7. Componentes del clúster y estado.**
+~~~
+k0s kubectl --server=https://10.203.77.21:6443 get --raw=/readyz
+~~~
 
-| Componente | Réplicas | Imagen / versión | Función |
-| --- | --- | --- | --- |
-| CoreDNS | 2/2 | `coredns:1.14.7-k0s.2` | Resolución DNS de Services |
-| kube-router | 2/2 (DaemonSet) | `kube-router:v2.11.2-iptables1.8.13-k0s.0` | CNI, rutas de pods y políticas de red |
-| kube-proxy | 2/2 (DaemonSet) | `kube-proxy:v1.37.3` | Reglas de Service y NodePort |
-| konnectivity-agent | 2/2 (DaemonSet) | `apiserver-network-proxy-agent:v0.37.2-k0s.0` | Túnel del API hacia kubelet |
-| metrics-server | 1/1 | `metrics-server:v0.9.1-k0s.0` | Métricas de recursos |
-| NLLB (Envoy) | Proceso local | Envoy en `127.0.0.1:7443` y `:7132` | Balanceo local del API |
-| etcd | 3 miembros | etcd embebido en k0s | Estado del clúster |
-| kube-apiserver | 3 | Kubernetes `v1.37.3` | API REST |
-| scheduler / controller-manager | 3 | Kubernetes `v1.37.3` | Programación y reconciliación |
+La respuesta esperada es ok. Las comprobaciones TCP de HAProxy detectan una conexión rechazada, pero no sustituyen el diagnóstico de /readyz ni la verificación del quórum.
 
-No se encontró una StorageClass: el laboratorio no usa volúmenes persistentes. La aplicación es sin estado y escribe solo en un `emptyDir` montado en `/tmp`.
+## Publicar la aplicación escalable
 
-### 6.5 kube-router y kube-proxy
+Desde la raíz del repositorio, con kubectl configurado para el clúster objetivo, instala primero el espacio de nombres y sus políticas. Ejecuta el manifiesto de la aplicación tras comprobar la etiqueta de los dos trabajadores.
 
-kube-router cumple dos funciones: CNI y enrutamiento entre nodos. Asigna direcciones de la subred local, crea `kube-bridge` y publica las rutas de las subredes remotas. En vm-debian se cambió el puerto de métricas a `8099` porque poste.io ya ocupaba `:8080`; ese detalle fue uno de los problemas reales del despliegue y se documenta en la Tabla 10.
+~~~
+kubectl config current-context
+kubectl get nodes -l rol=aplicacion
+kubectl apply -f kubernetes/seguridad/networkpolicy-default-deny.yaml
+kubectl apply -f kubernetes/demo.yaml
+kubectl -n prod rollout status deployment/web
+kubectl -n prod get service web
+~~~
 
-kube-proxy implementa los Services con iptables y conntrack, incluido el NodePort. Ambos DaemonSets se ejecutan solo en los trabajadores, porque los controladores no tienen kubelet.
+El manifiesto de referencia solicita dos réplicas. Para reproducir la captura final se escaló a cuatro. Aplicar de nuevo el manifiesto puede restaurar la cantidad declarada en el archivo.
 
-### 6.6 Perfil de los trabajadores
+~~~
+kubectl -n prod scale deployment/web --replicas=4
+kubectl -n prod get pods -o wide
+kubectl -n prod get pdb web
+~~~
 
-Los trabajadores se unieron con:
+### Distribución y mantenimiento
 
-- Etiqueta `rol=aplicacion`, usada por el `nodeSelector` de la aplicación.
-- `--node-ip=10.203.77.21` y `--node-ip=10.203.77.22`, para que kubelet registre la IP de la malla y kube-router construya las rutas sobre `wg0`.
-- Perfil `lab-swap` con `failSwapOn: false` y `LimitedSwap`.
+El selector rol=aplicacion restringe la carga a Ivan y Shadu. La regla de dispersión favorece una distribución equilibrada sin exigirla de forma absoluta. El presupuesto de interrupciones pide conservar al menos un pod en una expulsión voluntaria. No garantiza supervivencia ante una avería simultánea.
 
-Los controladores tienen `Workloads: false`: no ejecutan kubelet ni pods de usuario. Esto es intencional y se verificó con `k0s status`.
+El Service publica el puerto 30080. Prueba las rutas desde la red privada y verifica el estado del contenedor antes de modificar el balanceador.
 
-### 6.7 Flujo de tráfico de la aplicación
+[Manifiesto de prod/web](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/kubernetes/demo.yaml)
 
-![Figura 4. Flujo de una petición HTTP: NodePort, Service, kube-proxy, kube-router y WireGuard.](diagramas/informe/fig04-red-pods.png)
+## Preparar los servicios de Render
 
-**Figura 4. Flujo de una petición HTTP.** El NodePort entra por cortez2; kube-proxy elige un pod; si está en vm-debian, kube-router envía el paquete por `wg0` y WireGuard lo entrega al pod remoto.
+El repositorio contiene un sitio estático y un servicio Node.js. Para reproducir el sistema usa dominios propios y actualiza los orígenes permitidos antes de publicar. La instalación de clase utiliza la rama main y dos destinos independientes.
 
-El flujo es simétrico para la respuesta y depende de conntrack para conservar el estado. Si el pod local no está disponible, kube-proxy puede elegir el pod remoto sin intervención del cliente, siempre que el Service tenga endpoints sanos en ambos nodos.
+|Parámetro|Interfaz|Servicio de control|
+|---|---|---|
+|Directorio|demo desde la raíz|operacion|
+|Comprobación|Verificar index.html, app.js y continuidad.js|node --check server.cjs|
+|Publicación|Carpeta demo|node server.cjs|
+|Dirección|so2-proyecto-kubernetes.onrender.com|upt-k0s-control.onrender.com|
 
-## 7. Diseño de la aplicación
+### Claves y dominios
 
-### 7.1 Especificación
+Genera credenciales aleatorias diferentes para el operador, el agente y cada uno de los cinco enlaces. Conserva los valores en un almacén privado. El servidor compara huellas SHA-256 del texto exacto sin salto de línea. Registra los verificadores de operación en verificadores.json y los cinco verificadores web en nodos.json.
 
-La aplicación de demostración es nginx sin privilegios, con dos réplicas. La Tabla 8 resume su configuración.
+Comprueba el origen permitido en server.cjs, la URL base en demo/app.js, la ruta pública del HTML y los destinos HTTPS de agent.py y relay.py. Una copia con claves distintas debe apuntar a su propio servicio.
 
-**Tabla 8. Especificación de `prod/web`.**
+### Orden de inicio
 
-| Elemento | Valor |
-| --- | --- |
-| Imagen | `nginxinc/nginx-unprivileged:1.27-alpine` |
-| Réplicas | 2 |
-| Puerto del contenedor | 8080 |
-| Service | NodePort `30080` → `80` → `8080` |
-| Estrategia | RollingUpdate, `maxUnavailable: 0`, `maxSurge: 1` |
-| PDB | `minAvailable: 1` |
-| Dispersión | `topologySpreadConstraints` con `ScheduleAnyway` |
-| Solicitudes | CPU 25m, memoria 32Mi |
-| Límites | CPU 200m, memoria 96Mi |
-| Sondas | readiness HTTP `/` cada 5 s; liveness cada 15 s |
-| Seguridad | non-root UID 101, seccomp `RuntimeDefault`, sin capacidades, FS de solo lectura |
-| Token de ServiceAccount | No montado (`automountServiceAccountToken: false`) |
+Publica primero el servicio de control, después los enlaces y por último la interfaz. Comprueba que las rutas protegidas rechazan una consulta sin clave. La ruta /web debe responder una vez que llegue el primer enlace válido.
 
-### 7.2 Sondas y ciclo de vida
+[Código del servicio de control](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/operacion/server.cjs)
 
-La sonda de readiness comprueba `/` en el puerto `http` cada 5 segundos, con 2 segundos de retraso inicial y 3 fallos de tolerancia. La sonda de liveness hace lo mismo cada 15 segundos, con 10 segundos de retraso inicial. Si una réplica no responde, deja de recibir tráfico; si falla repetidamente la sonda de vida, el kubelet la reinicia.
+## Instalar el agente de administración
 
-La imagen `nginx-unprivileged` escucha en `8080` y escribe archivos temporales en `/tmp`. Por eso se monta un `emptyDir` en `/tmp` y el resto del sistema de archivos queda como solo lectura. Sin ese volumen, nginx fallaría al escribir el PID.
+El agente de vilca consulta Kubernetes y envía telemetría al servicio de Render. El archivo de credencial pertenece exclusivamente al agente de administración. No uses en él la clave del operador ni las claves salientes de web-local.
 
-### 7.3 PDB y dispersión
+### Identidad de los trabajadores
 
-El PDB `minAvailable: 1` garantiza que una operación voluntaria (drenaje o actualización) no deje la aplicación sin réplicas. La dispersión entre nodos usa `whenUnsatisfiable: ScheduleAnyway` en lugar de `DoNotSchedule`: con solo dos trabajadores, una dispersión estricta impediría reprogramar ambas réplicas en el nodo superviviente si el otro cae. Se prioriza la disponibilidad sobre la separación perfecta.
+La interfaz admite los identificadores heredados de los dos equipos reemplazados. El agente desplegado consulta debian-ivan y debian-shadu por su nombre actual y también devuelve hostname. En una reinstalación verifica este mapeo antes de interpretar los datos.
 
-### 7.4 Estrategia de actualización
+### Instalación en vilca
 
-`maxUnavailable: 0` y `maxSurge: 1` hacen que el Deployment cree una réplica nueva antes de eliminar una antigua. Durante una actualización, el PDB y las sondas protegen la disponibilidad. En la prueba de rolling update, el NodePort respondió 200 durante todo el proceso y las réplicas terminaron repartidas entre los dos trabajadores.
+Con el repositorio disponible, prepara fuera de Git el archivo de credencial y valida el destino HTTPS del agente. La ruta privada del siguiente ejemplo debe adaptarse al entorno.
 
-### 7.5 Publicación
+~~~
+install -d -m 700 /etc/upt-agent
+install -m 600 /ruta/privada/agente /etc/upt-agent/token
+install -m 600 operacion/agent.py /etc/upt-agent/agent.py
+install -m 644 operacion/upt-agent.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now upt-agent
+systemctl is-active upt-agent
+journalctl -u upt-agent -n 20 --no-pager
+~~~
 
-El Service es de tipo NodePort y expone `30080` en ambos trabajadores. El tráfico externo se publica por la IP pública de cortez2; la IP pública de vm-debian no reenvía el puerto por estar detrás de NAT. La comprobación interna devolvió 200 en ambos nodos y la comprobación externa devolvió 200 por cortez2.
+### Validación
 
-## 8. Seguridad
+Compara los nombres del panel con kubectl get nodes. El agente consulta los API de control y los NodePort internos. Si deja de informar, el panel bloquea las acciones administrativas cuando los datos caducan. Los enlaces de web-local funcionan por separado.
 
-### 8.1 Modelo de amenazas
+## Configurar los cinco enlaces de nginx
 
-Los activos a proteger son:
+En una estación administrativa con kubectl y acceso al repositorio entra en kubernetes/continuidad. Crea primero el espacio de nombres. El manifiesto completo añade el perfil de seguridad restricted y el DaemonSet.
 
-- El estado del clúster en etcd (incluido el registro de objetos y secretos).
-- El material PKI (CA, certificados y claves).
-- El API de Kubernetes.
-- La aplicación y su tráfico.
-- Los servicios previos de los VPS (correo, bases de datos, web).
+~~~
+cd kubernetes/continuidad
+kubectl create namespace continuidad --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n continuidad create configmap web-code \
+  --from-file=nginx.conf --from-file=relay.py \
+  --dry-run=client -o yaml | kubectl apply -f -
+~~~
 
-Las amenazas consideradas fueron: pods mal configurados o comprometidos, acceso no autenticado al API, movimiento lateral entre namespaces, exfiltración por egreso, robo de credenciales, denegación de servicio por agotamiento de recursos y pérdida del nodo o del estado.
+### Secret web-auth
 
-### 8.2 Defensa en profundidad
+Prepara una carpeta privada fuera del repositorio con cinco archivos sin salto de línea. Cada archivo contiene una clave única y se llama exactamente igual que el objeto Node. Asocia la huella calculada a partir de sus bytes con el nombre abreviado que espera Render.
 
-La Figura 5 resume siete capas de control y el resultado de las pruebas negativas.
+|Nombre de archivo|Identificador en nodos.json|
+|---|---|
+|huallpa.sytes.net|huallpa|
+|vilca.sytes.net|vilca|
+|bedoya.sytes.net|bedoya|
+|debian-ivan|debian-ivan|
+|debian-shadu|debian-shadu|
 
-![Figura 5. Siete capas de seguridad y resultados de las pruebas negativas.](diagramas/informe/fig05-seguridad.png)
+~~~
+kubectl -n continuidad create secret generic web-auth \
+  --from-file=/ruta/privada/solo-cinco-claves/ \
+  --dry-run=client -o yaml | kubectl apply --server-side -f -
+~~~
 
-**Figura 5. Defensa en profundidad.** Perímetro, transporte, identidad, admisión, red interna, carga y continuidad. Las pruebas confirman que las capas de admisión y red rechazan lo que deben rechazar.
+El directorio debe contener exclusivamente los cinco archivos. Evita enviar la salida intermedia del Secret a registros, grabaciones o capturas. Comprueba los nombres contra la salida real de kubectl.
 
-**Tabla 9. Capas de seguridad implementadas.**
+## Desplegar web-local en los cinco nodos
 
-| Capa | Control | Implementación | Verificación |
-| --- | --- | --- | --- |
-| Perímetro | Firewall del host | Puertos del clúster solo desde la malla; API administrativo solo por cortez2 | Servicios previos intactos |
-| Transporte | Cifrado | WireGuard nodo a nodo; TLS en el API y en HAProxy | API responde 401 sin credenciales |
-| Identidad | Autenticación y RBAC | Kubeconfig administrativo; RBAC por defecto de Kubernetes | Consultas autorizadas funcionan |
-| Identidad | Token de pod | `automountServiceAccountToken: false` | Sin token montado |
-| Admisión | PSA `restricted` | Etiqueta en el namespace `prod` | Pod privilegiado rechazado |
-| Red interna | NetworkPolicy | `default-deny-all`, DNS e ingreso web permitidos | Egreso HTTP y API denegados |
-| Carga | Contexto del contenedor | Non-root, seccomp, sin capacidades, FS de solo lectura, límites | UID 101, `drop: ALL` |
-| Continuidad | Sondas y PDB | readiness, liveness, `minAvailable: 1` | Drenaje sin corte |
+Una vez preparados web-code y web-auth, aplica el manifiesto desde kubernetes/continuidad. Habilita solo los equipos previstos. La etiqueta adicional permite controlar la pertenencia a la aplicación sin retirar nodos del clúster.
 
-### 8.3 Pod Security Admission
+~~~
+kubectl apply --server-side -f daemonset.yaml
+kubectl label nodes huallpa.sytes.net vilca.sytes.net bedoya.sytes.net \
+  debian-ivan debian-shadu upt-web=enabled --overwrite
+kubectl -n continuidad rollout status ds/web-local
+kubectl -n continuidad get pods -o wide
+~~~
 
-El namespace `prod` tiene la etiqueta:
+### Lectura del resultado
 
-```yaml
-metadata:
-  labels:
-    pod-security.kubernetes.io/enforce: restricted
-```
+El DaemonSet debe mostrar cinco pods deseados, actuales y listos. En la lista de pods cada fila indica 2/2 porque el pod contiene nginx y relay. Eso representa una sola instancia web con su proceso de comunicación.
 
-PSA evalúa los pods en el momento de la admisión. La prueba creó un pod con `privileged: true` y el API lo rechazó con un mensaje que enumeraba las violaciones: privilegios, escalada, capacidades, usuario root y seccomp. El pod nunca llegó a ejecutarse.
+La tolerancia control-plane permite que este DaemonSet se ejecute en los tres controladores. El selector upt-web=enabled evita instalar la carga en nodos adicionales sin autorización explícita.
 
-### 8.4 NetworkPolicy
+### Prueba externa
 
-El manifiesto `kubernetes/seguridad/networkpolicy-default-deny.yaml` crea el namespace y tres políticas:
+~~~
+curl -i --max-time 15 https://upt-k0s-control.onrender.com/web
+~~~
 
-- `default-deny-all`: deniega todo el ingreso y egreso en `prod`.
-- `allow-dns-egress`: permite UDP/TCP 53 hacia CoreDNS.
-- `allow-web-ingress`: permite TCP 8080 hacia los pods `app=web`.
+Busca HTTP 200, la cabecera X-UPT-Node y el identificador de la respuesta. En una instalación distinta usa su propio dominio. Consulta también el panel, ya que un pod en Running puede tener problemas de autenticación al conectar con Render.
 
-La prueba con una sonda compatible con `restricted` confirmó que:
+[Archivos del DaemonSet](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/tree/main/kubernetes/continuidad)
 
-- `nslookup web.prod.svc.cluster.local` funciona (DNS permitido).
-- `wget http://web.prod.svc.cluster.local/` falla por denegación (egreso HTTP bloqueado).
-- `wget http://10.96.0.1:443/` falla por denegación (acceso al API bloqueado).
+## Observabilidad y diagnóstico por capas
 
-La sonda se eliminó al terminar. El resultado demuestra que la política no es solo declarativa: kube-router la aplica.
+El navegador solicita datos del panel aproximadamente cada tres segundos. El agente de vilca espera cuatro segundos entre ciclos de medición, además del tiempo que consumen las consultas. Una actualización del navegador puede mostrar la misma muestra dos veces.
 
-### 8.5 Identidad y secretos
+|Señal|Origen|Qué indica|
+|---|---|---|
+|Ready|Estado del objeto Node|Preparación notificada por kubelet.|
+|API listo|Solicitud /readyz|Preparación del API consultado.|
+|Disponible|Deployment|Réplicas disponibles según Kubernetes.|
+|En servicio|Render|Sondeo reciente y ruta habilitada.|
+|HTTP 200|Cliente externo|Respuesta satisfactoria de esa solicitud.|
 
-La aplicación no monta el token de ServiceAccount, por lo que un compromiso del contenedor no entrega credenciales del API. El acceso administrativo usa un kubeconfig con privilegios, almacenado fuera del repositorio. Las claves de WireGuard se generaron en cada nodo y las privadas nunca se copiaron a otro host.
+### Registro local
 
-Las direcciones públicas y las contraseñas no se versionan. El repositorio incluye un archivo de exclusión local para los datos del proveedor y la documentación usa solo direcciones privadas. Esta decisión es parte del diseño de seguridad, no una omisión.
+Consulta las líneas recientes del agente cuando el panel indique datos antiguos. Los registros de relay permiten distinguir fallos de autenticación y problemas de conexión. Comprueba la hora del host si el servicio rechaza marcas de tiempo.
 
-### 8.6 Riesgos residuales
+~~~
+journalctl -u upt-agent --since "10 minutes ago" --no-pager
+k0s kubectl -n continuidad get events --sort-by=.metadata.creationTimestamp
+k0s kubectl -n prod describe deployment web
+~~~
 
-- **HAProxy administrativo:** si cortez2 falla, el acceso por ese punto se pierde; el API sigue accesible por la malla.
-- **Kubeconfig administrativo:** un kubeconfig con privilegios es un activo crítico; debe protegerse con permisos `600` y rotarse si se compromete.
-- **Respaldo con claves:** el archivo de `k0s backup` contiene la CA y claves privadas; debe cifrarse antes de salir del VPS.
-- **Firewall heterogéneo:** no todos los hosts tienen la misma política; una auditoría de puertos es trabajo futuro.
-- **Imágenes:** no se implementó verificación de firmas ni escaneo de vulnerabilidades; se usó una imagen oficial y se fijó la etiqueta.
+### Ejemplo de diagnóstico
 
-## 9. Implementación
+Si los cinco pods están listos pero el panel solo reconoce cuatro enlaces, identifica el nodo ausente y consulta su relay. La preparación local de nginx no comprueba por sí sola la salida HTTPS ni la validez de su credencial.
 
-### 9.1 Secuencia ejecutada
+## Interpretación del panel de Render
 
-La implementación siguió ocho etapas, cada una con un criterio de salida. La Figura 6 las resume.
+![Figura 7. El indicador de disponibilidad de una capa no acredita la salud de las otras.](diagramas/informe/fig10-rutas.png)
 
-![Figura 6. Secuencia de implementación y puntos de control.](diagramas/informe/fig06-secuencia-implementacion.png)
+Figura 7. El indicador de disponibilidad de una capa no acredita la salud de las otras. [Archivo de draw.io](diagramas/informe/fig10-rutas.drawio)
 
-**Figura 6. Secuencia de implementación.** Preparación, WireGuard, k0sctl, verificación, seguridad, aplicación, acceso y aceptación.
+### Cuatro indicadores administrativos
 
-### 9.2 Preparación de los hosts
+API listos cuenta respuestas satisfactorias de /readyz. API por HAProxy evalúa el acceso por la dirección privada del balanceador. Réplicas disponibles compara la disponibilidad con la cantidad deseada en prod/web. Entradas HTTP 200 prueba dos rutas internas por NodePort.
 
-Se actualizaron los paquetes, se instalaron `wireguard-tools`, `k0s` y `k0sctl`, y se configuró el acceso SSH entre nodos. En huallpa se generó una clave Ed25519 para k0sctl y se distribuyó la parte pública a los otros cuatro nodos. En vm-debian se habilitó `sudo` sin contraseña para el usuario de despliegue.
+### La sección de continuidad
 
-Se creó swap en los cinco nodos, se ajustó `vm.swappiness=10` y se añadieron reglas de firewall para los puertos del clúster. Los servicios previos se dejaron intactos.
+El contador superior representa los enlaces que Render puede elegir. El texto Fuera de ruta indica una exclusión intencional. Sin enlace significa que faltan datos recientes o que nginx no respondió al sondeo. El número de respuestas se reinicia si Render vuelve a arrancar.
 
-### 9.3 WireGuard
+[Panel de operación](https://so2-proyecto-kubernetes.onrender.com/)
 
-Se generaron las claves en cada nodo, se escribió `/etc/wireguard/wg0.conf` con modo `600` y se activó `wg-quick@wg0`. La verificación comprobó cuatro peers y cuatro handshakes por nodo, y conectividad con `ping` a las otras cuatro direcciones. El resultado fue 20/20 enlaces.
+## Demostración con un solo destino
 
-### 9.4 Construcción con k0sctl
+![Figura 8. El filtro temporal afecta a los visitantes de la página de prueba durante un máximo previsto de 30 segundos.](diagramas/informe/fig09-acceso-usuario.png)
 
-El archivo `kubernetes/k0sctl.yaml` declara:
+Figura 8. El filtro temporal afecta a los visitantes de la página de prueba durante un máximo previsto de 30 segundos. [Archivo de draw.io](diagramas/informe/fig09-acceso-usuario.drawio)
 
-- Versión `v1.37.3+k0s.0`.
-- Tres hosts con rol `controller` y sus direcciones WireGuard.
-- Dos hosts con rol `worker`, etiqueta `rol=aplicacion` y `--node-ip`.
-- etcd como almacenamiento.
-- NLLB con Envoy.
-- kube-router en el puerto de métricas `8099`.
-- Perfil `lab-swap`.
-- `sans` con las direcciones de la malla y `127.0.0.1`. Las IP públicas se omiten en el archivo versionado; cada instalación debe añadir las suyas antes de aplicar.
+1. Abre Continuidad web y comprueba 5/5. Selecciona el nodo que debe responder y pulsa Aislar 4 rutas. Confirma el cambio solo si es adecuado modificar la ruta para todos los visitantes.
 
-El despliegue se ejecutó con `k0sctl apply --config k0sctl.yaml`, seguido de `k0sctl kubeconfig` para generar el kubeconfig administrativo. La salida esperada se verificó con `k0s status`, `k0s etcd member-list` y `kubectl get nodes`.
+2. Pulsa Probar HTTP. Comprueba el código 200 y que el origen coincida con el destino elegido. Abre /web en otra pestaña para mostrar una respuesta con su identificador.
 
-### 9.5 Verificación del clúster
+3. Pulsa Restaurar rutas o espera a que termine el periodo de selección. Comprueba que vuelven las cinco rutas y repite con otro destino.
 
-Los criterios de salida fueron:
+Este procedimiento mantiene los pods encendidos. El ensayo documentado en el CSV retiró realmente los otros cuatro pods de continuidad de forma temporal.
 
-- `k0s status` con `Role: controller` en huallpa, vilca y bedoya.
-- `k0s status` con `Workloads: false` en los controladores.
-- `k0s etcd member-list` con tres miembros.
-- `kubectl get nodes` con dos trabajadores `Ready`.
-- `/readyz` con `ok`.
-- CoreDNS 2/2, kube-router 2/2, kube-proxy 2/2, konnectivity 2/2 y metrics-server 1/1.
+[Abrir el panel](https://so2-proyecto-kubernetes.onrender.com/)
 
-### 9.6 Seguridad y aplicación
+## Cambiar la cantidad de réplicas
 
-Se aplicó primero el manifiesto de seguridad para crear el namespace y las políticas, y después el manifiesto de la aplicación. El orden importa: la NetworkPolicy necesita el namespace y el Deployment necesita que el namespace exista. La aplicación se desplegó con `kubectl apply -f kubernetes/demo.yaml` y se esperó el rollout con `kubectl rollout status`.
+Anota la cantidad de réplicas del Deployment antes del ejercicio. Si ya está en cuatro, selecciona tres y pulsa Aplicar réplicas. Confirma la operación y espera hasta ver 3/3. Después vuelve a cuatro. Si partiste de dos, aumenta primero a tres y regresa a dos.
 
-### 9.7 Acceso administrativo
+### Observación desde huallpa
 
-Se generaron dos kubeconfigs:
+En una segunda ventana SSH puedes observar la creación y terminación de pods. El comando siguiente actualiza la lista cada dos segundos. Sal con Ctrl+C. La salida del comando no modifica el sistema.
 
-- `/root/kubeconfig-so2.yaml`, con el servidor en `https://10.203.77.11:6443`, para el acceso directo por la malla.
-- `/root/kubeconfig-ha.yaml`, con el servidor en la IP pública de cortez2 en `6443`, para el acceso por HAProxy.
+~~~
+watch -n 2 'k0s kubectl -n prod get pods -o wide'
+~~~
 
-El segundo se usó para las pruebas de caída de controladores, porque obliga a pasar por el balanceador. El primero sirve como camino alternativo si HAProxy no está disponible.
+### Qué debes observar
 
-### 9.8 Problemas reales y soluciones
+Una réplica puede aparecer en Pending mientras Kubernetes elige un nodo, pasar a ContainerCreating y después a Running. Revisa READY para confirmar que el contenedor acepta solicitudes. Las cifras del panel pueden tardar unos segundos en coincidir.
 
-**Tabla 10. Problemas encontrados durante la implementación.**
+~~~
+k0s kubectl -n prod get deployment web
+k0s kubectl -n continuidad get daemonset web-local
+~~~
 
-| Síntoma | Causa | Solución aplicada |
-| --- | --- | --- |
-| `k0sctl apply` fallaba al unir controladores con `connection refused` a `:9443` | `ufw` de huallpa bloqueaba el API de unión de k0s | Reglas `ufw` solo desde `10.203.77.0/24` |
-| kube-router en vm-debian en `CrashLoopBackOff` y pods sin IP | poste.io ya escuchaba en `0.0.0.0:8080`, puerto de métricas de kube-router | `metricsPort: 8099` y reaplicación |
-| Ping entre pods de nodos distintos fallaba | `AllowedIPs` de WireGuard solo contenía las IP de nodo | Añadir las subredes de pods y `Table = off` |
-| CoreDNS con una réplica `Pending` | La réplica antigua ocupaba el otro nodo durante el rolling update | Se completó el rollout al quedar sano kube-router |
-| NodePort no responde por la IP pública de vm-debian | NAT del proveedor sin reenvío de puertos | Publicación externa por cortez2 |
-| La memoria de los trabajadores era insuficiente | 1 vCPU y ~900 MB, con varios DaemonSets | Swap, `swappiness=10`, límites y no programar más cargas |
+El número de instancias de web-local se mantiene en cinco mientras los nodos y sus etiquetas sigan disponibles. El escalado del panel solo cambia prod/web. Los dos puntos de entrada HTTP comprobados tampoco aumentan al crear más réplicas.
 
-Cada problema dejó una lección de diseño: el firewall debe abrir el API de unión, los puertos de métricas pueden colisionar con servicios previos, WireGuard necesita las subredes de pods en `AllowedIPs`, y la capacidad debe presupuestarse antes de desplegar.
+### Si el botón aparece deshabilitado
 
-## 10. Estructura del repositorio
+Espera a que finalice la operación anterior y revisa la hora de la telemetría. No repitas la orden si aparece un resultado incierto. Consulta el Deployment para comprobar primero qué cambio aceptó el clúster.
 
-El repositorio separa la definición del clúster, las políticas, la infraestructura de referencia, la simulación y la documentación. La Tabla 11 describe los directorios principales.
+## Prueba de pausa de un controlador
 
-**Tabla 11. Estructura del repositorio y propósito.**
+Esta prueba es distinta de Aislar 4 rutas. Pausar vilca solicita una intervención real en el proceso k0scontroller y solo debe usarse durante una ventana coordinada. No se apaga el sistema operativo del VPS.
 
-| Ruta | Contenido | Propósito |
-| --- | --- | --- |
-| `README.md` | Resumen, estado, entregables y reproducción rápida | Puerta de entrada al proyecto |
-| `kubernetes/k0sctl.yaml` | Definición de los cinco hosts, etcd, NLLB, kube-router y swap | Reproducir el clúster |
-| `kubernetes/demo.yaml` | Deployment, Service NodePort y PDB | Desplegar la aplicación |
-| `kubernetes/seguridad/networkpolicy-default-deny.yaml` | Namespace `prod`, PSA y NetworkPolicies | Aplicar seguridad de red y admisión |
-| `kubernetes/kubeadm/cluster-config.yaml` | Configuración del diseño previo con kubeadm | Referencia histórica |
-| `infra/haproxy/haproxy.cfg` | Frontend y backend del API | Balanceo administrativo |
-| `infra/keepalived/keepalived.conf` | VIP del diseño previo | Referencia de la Unidad II |
-| `simulacion/` | Kind, script de Debian y README | Laboratorio local sin VPS |
-| `docs/` | Informe, guía, evidencias, manuales, presentación y sitio | Documentación y publicación |
-| `docs/diagramas/` | Diagramas del diseño y del informe | Material visual |
-| `docs/referencias/` | Biblioteca de PDF de referencia | Sustento bibliográfico |
+### Antes de confirmar
 
-```text
-so2-proyecto-kubernetes/
-├── README.md
-├── kubernetes/
-│   ├── k0sctl.yaml
-│   ├── demo.yaml
-│   ├── seguridad/
-│   │   └── networkpolicy-default-deny.yaml
-│   └── kubeadm/
-│       └── cluster-config.yaml
-├── infra/
-│   ├── haproxy/haproxy.cfg
-│   └── keepalived/keepalived.conf
-├── simulacion/
-│   ├── README.md
-│   ├── kind-cluster.yaml
-│   ├── kind-minimo.yaml
-│   └── instalar-debian.sh
-└── docs/
-    ├── index.html
-    ├── informe-tecnico.md / .docx / .pdf
-    ├── guia-implementacion.md
-    ├── evidencias.md
-    ├── diagramas/informe/*.png
-    ├── Manual de despliegue.docx / .pdf
-    ├── Manual de usuario.docx / .pdf
-    ├── Presentacion.pptx
-    └── referencias/
-```
+Verifica que las tres API están listas, que HAProxy responde, que los dos trabajadores están Ready y que hay al menos dos réplicas disponibles. Asegura acceso administrativo alternativo y comprueba que ningún otro controlador está en mantenimiento.
 
-La documentación se publica como sitio estático en GitHub Pages. El sitio incluye el informe, la guía, las evidencias, los manuales y la presentación. La rama `gh-pages` contiene la versión publicada; la rama `main` conserva las fuentes.
+### Durante el ejercicio
 
-## 11. Operación y mantenimiento
+Selecciona Pausar vilca y revisa la confirmación. El agente programa un arranque local para unos 30 segundos después y comprueba el temporizador antes de solicitar la parada. El indicador puede bajar a 2/3. Comprueba por separado el acceso por HAProxy y la respuesta de /web.
 
-### 11.1 Comprobaciones diarias
+El agente se ejecuta en el mismo VPS. Si se apaga la máquina, la telemetría administrativa puede quedar desactualizada. La sección de continuidad utiliza enlaces independientes. No uses los últimos valores guardados como prueba del estado actual.
 
-Un operador debe revisar, como mínimo:
+### Recuperación
 
-```bash
-export KUBECONFIG=/root/kubeconfig-ha.yaml
-k0s kubectl get --raw /readyz
-k0s kubectl get nodes -o wide
-k0s etcd member-list
-k0s kubectl get pods -A -o wide
-k0s kubectl -n prod get deploy,svc,pdb,pods -o wide
-k0s kubectl -n prod get events --sort-by=.lastTimestamp | tail -20
-```
+Espera a que las tres API vuelvan a estar listas. El bloqueo de nuevas operaciones dura aproximadamente 100 segundos desde la solicitud. Si vilca no vuelve, avisa al administrador. Desde vilca puede revisar y recuperar el servicio con las órdenes siguientes.
 
-Criterios de salud: `/readyz` en `ok`, dos trabajadores `Ready`, tres miembros etcd, app 2/2, PDB con al menos una disrupción permitida y ausencia de eventos repetitivos de `FailedScheduling`, `CrashLoopBackOff` o `Evicted`.
+~~~
+systemctl status k0scontroller
+sudo systemctl start k0scontroller
+sudo k0s kubectl get --raw=/readyz
+~~~
 
-### 11.2 Drenaje de un trabajador
+El conjunto de quince mediciones de continuidad no incluye esta intervención.
 
-El procedimiento probado fue:
+## Mantenimiento de un trabajador
 
-```bash
-k0s kubectl drain cortez2.sytes.net \
-  --ignore-daemonsets --delete-emptydir-data --timeout=150s
-k0s kubectl -n prod get pods -o wide
+Antes de drenar un equipo, comprueba la ubicación de las réplicas, las solicitudes de memoria y el presupuesto de interrupciones. Valora el efecto sobre HAProxy si se interviene Ivan. Mantén una sesión de administración directa en un controlador durante el mantenimiento.
+
+~~~
 k0s kubectl -n prod get pdb web
-```
+k0s kubectl get pods -A -o wide --field-selector spec.nodeName=debian-shadu
+k0s kubectl describe node debian-shadu
+~~~
 
-El PDB impide que el drain elimine la última réplica. La réplica evacuada se reprograma en el otro trabajador y el Deployment vuelve a 2/2. Al terminar el mantenimiento:
+### Secuencia de intervención
 
-```bash
-k0s kubectl uncordon cortez2.sytes.net
-k0s kubectl -n prod rollout status deploy/web --timeout=180s
-```
+Un cordon impide nuevas asignaciones ordinarias. Un drain solicita la expulsión de pods gestionados y respeta los presupuestos de interrupciones. Revisa primero el resultado en modo de prueba. Los directorios emptyDir pueden contener datos que se perderían al expulsar un pod.
 
-Si el drain se bloquea, hay que revisar el PDB, los pods sin controlador y los volúmenes `emptyDir`. No se debe usar `--force` sin entender por qué falla la evacuación.
+~~~
+k0s kubectl drain debian-shadu --ignore-daemonsets --dry-run=server
+~~~
 
-### 11.3 Actualización de la aplicación
+La opción ignore-daemonsets deja fuera del drenaje los procesos del DaemonSet. Por eso un drenaje ordinario no reproduce la prueba con un solo nginx local. En una intervención real, revisa los volúmenes antes de autorizar su descarte.
 
-Para cambiar la imagen:
+### Cierre
 
-```bash
-k0s kubectl -n prod set image deploy/web \
-  nginx=nginxinc/nginx-unprivileged:1.27-alpine
-k0s kubectl -n prod rollout status deploy/web --timeout=180s
-k0s kubectl -n prod rollout history deploy/web
-```
+Después de recuperar el nodo habilita la programación si se había bloqueado. Verifica que los pods requeridos vuelven a estar disponibles y revisa en qué equipo quedaron alojados. La distribución puede cambiar después de un drenaje.
 
-Para volver a la versión anterior:
+~~~
+k0s kubectl uncordon debian-shadu
+k0s kubectl -n prod get pods -o wide
+k0s kubectl -n continuidad get pods -o wide
+~~~
 
-```bash
-k0s kubectl -n prod rollout undo deploy/web
-```
+## Verificación de la infraestructura
 
-La estrategia `maxUnavailable: 0` crea la réplica nueva antes de retirar la antigua. Si la nueva no supera la sonda de readiness, el rollout se detiene y la versión anterior sigue atendiendo.
+![Figura 9. Cada grupo de comprobaciones usa un origen, una ruta y un criterio diferentes.](diagramas/informe/fig11-verificacion.png)
 
-### 11.4 Alta de un trabajador
+Figura 9. Cada grupo de comprobaciones usa un origen, una ruta y un criterio diferentes. [Archivo de draw.io](diagramas/informe/fig11-verificacion.drawio)
 
-El procedimiento conceptual es:
+Tras la migración se probaron desde cada VPS las direcciones .21, .22, .23 y .24 del NodePort 30080. Las veinte consultas devolvieron 200. Los alias duplican puntos de acceso, por lo que se trata de cuatro direcciones en dos equipos.
 
-1. Preparar el host (Debian, WireGuard, k0s, swap, SSH).
-2. Generar su clave WireGuard y añadir su peer a los otros cuatro nodos, incluyendo su futura subred de pods en `AllowedIPs`.
-3. Añadir el host a `k0sctl.yaml` con rol `worker`, etiqueta `rol=aplicacion` y `--node-ip`.
-4. Ejecutar `k0sctl apply`.
-5. Verificar `Ready`, las rutas de kube-router y la programación de pods.
+En la prueba del panel se seleccionaron por separado los cinco destinos de /web. Se obtuvo una respuesta correcta en cada uno. Después de restaurar el reparto, cinco solicitudes sucesivas llegaron a cinco orígenes distintos.
 
-La subred de pods se asigna por nodo; si cambia, hay que actualizar `AllowedIPs` en los demás peers. En producción esto se automatizaría con un agente de configuración.
+Los 20 accesos internos, las cinco selecciones del panel y los 15 GET con un único pod son conjuntos independientes. Solo el último se usa para el análisis de tiempos.
 
-### 11.5 Mantenimiento de controladores
+## Método del ensayo con un único pod
 
-Los controladores se mantienen **de uno en uno**. Antes de detener uno, se verifica que los otros dos estén sanos y que etcd tenga quórum. Durante el mantenimiento, HAProxy sigue enviando tráfico a los dos restantes. Al terminar, se comprueba `/readyz`, `etcd member-list` y el estado de los tres servicios.
+![Figura 10. Las consultas se efectuaron con selección automática del destino después de estabilizar cada turno.](diagramas/informe/fig12-muestreo.png)
 
-No se debe detener un segundo controlador hasta que el primero haya vuelto y etcd haya recuperado el quórum. Con tres miembros, dos caídas simultáneas bloquean las escrituras.
+Figura 10. Las consultas se efectuaron con selección automática del destino después de estabilizar cada turno. [Archivo de draw.io](diagramas/informe/fig12-muestreo.drawio)
 
-### 11.6 Actualización de la plataforma
+Se habilitó el siguiente servidor antes de retirar los otros cuatro mediante la etiqueta upt-web. Se comprobó que el espacio continuidad contenía un solo pod y que Render declaraba un único enlace disponible. No había un filtro de destino activo en el panel.
 
-Una actualización de k0s debe planificarse con respaldo previo, ventana de mantenimiento y pruebas en un laboratorio. El orden recomendado es: respaldo, actualización de un controlador, verificación de quórum, repetición con los otros dos, y finalmente actualización de los trabajadores uno por uno. `k0sctl apply` con una versión nueva es el mecanismo previsto, pero no se ejecutó en este proyecto; se documenta como trabajo futuro.
+En cada turno se enviaron tres solicitudes GET externas. El registro contiene tiempo UTC, nodo previsto, cantidad de pods, código HTTP, origen real, duración en milisegundos e identificador. Se exigió coincidencia entre el nodo previsto y el servidor de la respuesta.
 
-### 11.7 Diagnóstico rápido
+Al cerrar el quinto escenario se restituyó la etiqueta en los cinco equipos y se comprobó el reparto automático. Los demás servicios del clúster permanecieron activos.
 
-**Tabla 12. Guía de diagnóstico.**
+## Reproducir el ensayo de un pod
 
-| Síntoma | Comprobación | Acción probable |
-| --- | --- | --- |
-| Nodo `NotReady` | `k0s status`, `systemctl status k0sworker`, `journalctl -u k0sworker` | Revisar kubelet, containerd, disco y memoria |
-| Pod `Pending` | `kubectl describe pod`, eventos | Revisar recursos, `nodeSelector`, taints y PDB |
-| Pod `CrashLoopBackOff` | `kubectl logs`, `describe` | Revisar imagen, variables, probes y permisos |
-| API no responde por HAProxy | `curl -k https://IP:6443/version`, `systemctl status haproxy` | Revisar backend, firewall y salud de controladores |
-| etcd sin quórum | `k0s etcd member-list`, logs de etcd | Restaurar conectividad; no reiniciar a ciegas |
-| Pods sin conectividad entre nodos | `ip route` (rutas 10.244) y `wg show` | Revisar rutas de kube-router y `AllowedIPs` |
-| DNS falla | `kubectl -n kube-system get pods -l k8s-app=kube-dns` | Revisar CoreDNS y NetworkPolicy de DNS |
-| NodePort no responde | `curl` a la IP del nodo, `kubectl get endpoints` | Revisar kube-proxy, Service y firewall |
+Esta operación modifica la disponibilidad real de web-local y se reserva para un laboratorio coordinado. La demostración habitual debe usar el filtro temporal del panel. Antes del ensayo confirma que existen cinco pods disponibles y que puedes restaurar las etiquetas desde otra sesión de administración.
 
-## 12. Pruebas y evidencias
+### Ejemplo con huallpa como único origen
 
-### 12.1 Método
+Desde un controlador comprueba que el panel esté en Distribución automática. Las siguientes órdenes retiran solo la etiqueta de continuidad de los otros cuatro nodos. El DaemonSet elimina los pods que dejan de coincidir.
 
-Las pruebas se ejecutaron sobre el clúster real el 11 de diciembre de 2026. Cada prueba tuvo un comando, un resultado esperado y un resultado observado. Las salidas completas están en `docs/evidencias.md`; aquí se resume la matriz y se analizan los hallazgos.
+~~~
+k0s kubectl label nodes vilca.sytes.net bedoya.sytes.net \
+  debian-ivan debian-shadu upt-web-
+k0s kubectl -n continuidad get pods -o wide
+~~~
 
-### 12.2 Matriz de pruebas
+Cuando solo permanezca el pod de huallpa y Render detecte solo ese enlace, realiza tres consultas externas. Registra cabecera, identificador, duración y hora. Si no queda una instancia saludable, restaura las etiquetas inmediatamente.
 
-**Tabla 13. Matriz de pruebas de aceptación.**
+~~~
+curl -i -w 'Duración (s) %{time_total}' https://upt-k0s-control.onrender.com/web
+~~~
 
-| # | Prueba | Comando o acción | Resultado esperado | Resultado observado |
-| --- | --- | --- | --- | --- |
-| 1 | Malla WireGuard | `wg show`, `ping` a los cuatro peers | 20/20 enlaces | 20/20, 4 peers por nodo |
-| 2 | Quórum etcd | `k0s etcd member-list` | 3 miembros | 3 miembros |
-| 3 | Salud del API | `kubectl get --raw /readyz` | `ok` | `ok` |
-| 4 | Caída de vilca | `systemctl stop k0scontroller` en vilca | API y app disponibles | API por HAProxy, app 2/2, HTTP 200 |
-| 5 | Caída de huallpa | Detener huallpa de forma secuencial | API disponible con 2 controladores | Consultas y pods visibles |
-| 6 | Recuperación | `systemctl start k0scontroller` | 3/3 activos | 3/3, `/readyz` ok |
-| 7 | Drenaje de cortez2 | `kubectl drain` con PDB | App 2/2, sin corte | 2/2 en vm-debian, HTTP 200 |
-| 8 | Rolling update | `rollout restart` | Sin caída | HTTP 200 durante el proceso |
-| 9 | PSA restricted | Pod privilegiado | Rechazo | `Forbidden` por PSA |
-| 10 | NetworkPolicy DNS | `nslookup` desde sonda | Resolución correcta | `10.104.150.3` |
-| 11 | NetworkPolicy egreso | `wget` al Service y al API | Denegado | Connection refused |
-| 12 | NodePort interno | `curl` a `.21:30080` y `.22:30080` | 200 y 200 | 200 y 200 |
-| 13 | NodePort externo | `curl` a la IP pública de cortez2 | 200 | 200 |
-| 14 | API sin credenciales | `curl` a HAProxy `/version` | 401 | 401 |
-| 15 | Respaldo | `k0s backup` | Archivo con etcd y PKI | 769 KB, SHA-256 registrado |
-| 16 | Restauración | `k0s restore --data-dir /tmp` | etcd, PKI y manifiestos | 69 MB, 3 miembros, 2 Ready |
+### Restauración obligatoria
 
-### 12.3 Caída de controladores
+~~~
+k0s kubectl label nodes huallpa.sytes.net vilca.sytes.net bedoya.sytes.net \
+  debian-ivan debian-shadu upt-web=enabled --overwrite
+k0s kubectl -n continuidad rollout status ds/web-local
+~~~
 
-La prueba se hizo **de forma secuencial**: primero se detuvo vilca, se verificó el API y la aplicación, y después se detuvo huallpa. No se detuvieron dos controladores a la vez, porque eso habría eliminado el quórum y la prueba habría medido otra cosa.
+Para un nuevo turno confirma antes la disponibilidad del siguiente origen. El ensayo registrado tuvo un temporizador adicional de recuperación de las etiquetas y una restauración al salir. Mantén un mecanismo equivalente antes de intervenir.
 
-Con vilca detenido, el API siguió respondiendo por HAProxy y el clúster conservó dos miembros etcd. La aplicación mantuvo 2/2 réplicas y el NodePort devolvió 200 en ambos trabajadores. Con huallpa detenido, las consultas desde vilca y bedoya siguieron funcionando y los pods de la aplicación eran visibles. Tras reiniciar, los tres controladores volvieron a `active` y etcd recuperó sus tres miembros.
+## Resultados de los cinco escenarios
 
-**Lectura correcta.** Esta prueba demuestra tolerancia a la caída de **un** controlador, no de dos. Tampoco simula la pérdida del disco de etcd ni una partición de red; para eso haría falta un ensayo adicional con recuperación desde respaldo.
+![Figura 11. Tiempo de extremo a extremo en milisegundos, desde el cliente que ejecutó el ensayo.](diagramas/informe/fig07-resultados-pruebas.png)
 
-### 12.4 Drenaje, PDB y actualización
+Figura 11. Tiempo de extremo a extremo en milisegundos, desde el cliente que ejecutó el ensayo. [Archivo de draw.io](diagramas/informe/fig07-resultados-pruebas.drawio)
 
-Antes del drenaje, el PDB mostraba `ALLOWED DISRUPTIONS: 1`. El drain puso el nodo en `cordon`, evacuó la réplica y la reprogramó en vm-debian. El Deployment volvió a 2/2 y el NodePort respondió 200 durante el proceso. Después del `uncordon` y el `rollout restart`, las réplicas se repartieron otra vez entre cortez2 y vm-debian.
+Las 15 solicitudes devolvieron HTTP 200. Cada una produjo un identificador distinto y coincidió con el único origen habilitado. La duración media fue 403 ms y la mediana 388 ms. El mínimo fue 345 ms en bedoya y el máximo 469 ms en debian-ivan.
 
-La prueba confirma que el PDB no es un adorno: sin él, el drain podría haber evacuado ambas réplicas y dejar la aplicación sin servicio. También confirma que `ScheduleAnyway` permite convivir ambas réplicas en un solo trabajador cuando el otro está drenado.
+El ensayo se realizó el 11 de diciembre de 2026 entre las 22:48:33 y las 22:50:05 de Lima. El CSV usa UTC y por ello muestra el día 12. Los intervalos entre turnos incluyen la preparación de cada instancia.
 
-### 12.5 Seguridad
+Las mediciones se iniciaron después de cada transición. No cuantifican solicitudes perdidas durante un apagado ni permiten prometer un porcentaje anual de disponibilidad.
 
-La prueba de PSA creó un pod privilegiado y el API lo rechazó antes de ejecutarlo. La prueba de NetworkPolicy usó una sonda compatible con `restricted` y confirmó tres cosas: el DNS funciona, el egreso HTTP al Service está bloqueado y el acceso al API está bloqueado. La sonda se eliminó al terminar.
+[Descargar las 15 mediciones y sus identificadores](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/pruebas-continuidad.csv)
 
-Estas pruebas son **negativas**: no buscan que algo funcione, sino que algo inseguro falle. Son más valiosas que una captura de pantalla de una política aplicada, porque demuestran que el control actúa en tiempo de ejecución.
+## Análisis de las mediciones
 
-### 12.6 Publicación
+|Único origen|GET 1|GET 2|GET 3|Media (ms)|
+|---|---|---|---|---|
+|huallpa|381|373|359|371,0|
+|vilca|388|365|373|375,3|
+|bedoya|384|461|345|396,7|
+|debian-ivan|432|469|403|434,7|
+|debian-shadu|437|461|414|437,3|
 
-El NodePort respondió 200 en `10.203.77.21:30080` y `10.203.77.22:30080`. La prueba externa por la IP pública de cortez2 también devolvió 200. La IP pública de vm-debian no acepta el NodePort por el NAT del proveedor; esa es una limitación de infraestructura, no del Service.
+Cada columna GET muestra la duración en milisegundos de una petición completa. La media global es la suma de los quince valores, 6045 ms, dividida entre 15. La mediana corresponde al octavo tiempo ordenado. Si se retira el valor máximo, la media pasa a 398,3 ms.
 
-El API a través de HAProxy devolvió 401 en `/version` sin credenciales, lo que confirma que TLS y autenticación están activos. Con el kubeconfig administrativo, las consultas devolvieron nodos y pods.
+### Qué explica la dispersión
 
-### 12.7 Respaldo y restauración
+El mayor recorrido entre mínimo y máximo se observó en bedoya, con 116 ms de diferencia en tres intentos. Los dos nuevos trabajadores tuvieron medias superiores a 430 ms. El orden fijo de los turnos, las rutas de Internet y la disponibilidad del enlace saliente pueden influir en la medición. Tres muestras por destino no bastan para atribuir la diferencia al proveedor, la memoria o la CPU.
 
-El respaldo se generó con `k0s backup --save-path /root/backups`. Antes se creó un ConfigMap testigo con la marca `20261211T182750Z` para comprobar que el estado restaurado incluía objetos del clúster. El archivo resultante fue de 769 KB y su SHA-256 quedó registrado.
+### Revisión de integridad
 
-La restauración se validó en vilca con el servicio detenido y un `--data-dir /tmp/k0s-restore-test`, para no sobrescribir `/var/lib/k0s`. El directorio restaurado ocupó 69 MB y contuvo `etcd/member`, `pki`, `manifests` y `k0s.yaml` con `metricsPort: 8099` y NLLB. Después se reinició vilca y el clúster volvió a mostrar tres miembros etcd y dos trabajadores `Ready`.
+El archivo de resultados conserva el nombre esperado y el devuelto en campos distintos. Para reproducir el recuento, verifica que coincidan en cada fila, que HTTP tenga valor 200 y que no haya identificadores repetidos. Un HTTP 200 aislado no identifica al servidor.
 
-> **No se hizo una restauración in-place.** El procedimiento completo de recuperación está documentado, pero una restauración sobre `/var/lib/k0s` de producción debe ensayarse en un laboratorio aislado antes de aplicarla. Este informe no afirma que se haya ejecutado.
+[Archivo de resultados en CSV](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/pruebas-continuidad.csv)
 
-### 12.8 Panel de resultados
+## Alcance y límites de la disponibilidad
 
-![Figura 7. Panel de resultados de aceptación sobre el clúster real.](diagramas/informe/fig07-resultados-pruebas.png)
+|Escenario|Evidencia o expectativa|
+|---|---|
+|Solo un pod de continuidad|Ensayado en los cinco VPS, con tres respuestas correctas por origen.|
+|Cuatro rutas excluidas|Ensayado desde Render. El tráfico se dirigió al destino seleccionado.|
+|Un controlador detenido|Los ensayos históricos conservaron el acceso al API. La topología de trabajadores cambió después.|
+|Pérdida completa de vilca|Se pierde su agente de gestión. Los demás enlaces de continuidad se comunican directamente con Render.|
+|Pérdida de Ivan|Se pierde el HAProxy de entrada aunque otros API sigan preparados.|
+|Cuatro VPS apagados|Sin ensayo físico. La continuidad requiere una instancia en ejecución, DNS, salida a Internet y Render.|
 
-**Figura 7. Resultados de aceptación.** Doce indicadores principales; la única limitación abierta es la publicación externa por la IP de vm-debian.
+### Condiciones para sostener el servicio
 
-### 12.9 Validez de las pruebas
+Un pod de nginx que ya está iniciado puede atender solicitudes sin que Kubernetes escriba en etcd para cada visita. Si el pod necesita ser recreado mientras se ha perdido la mayoría, la recuperación deja de estar garantizada. Tampoco se ensayó una avería compartida de la región o del servicio de Render.
 
-Las pruebas se hicieron sobre un clúster real, pero con las siguientes limitaciones de validez:
+### Siguiente validación
 
-- **Una sola ejecución.** No se repitieron las pruebas de fallo varias veces para medir variabilidad.
-- **Cargas sintéticas.** La aplicación es nginx estático; no representa una carga con base de datos o sesiones.
-- **Sin caos de red.** No se simuló partición de red, pérdida de paquetes ni latencia variable.
-- **Sin fallo de disco.** No se probó la corrupción o pérdida del volumen de etcd.
-- **Reloj y proveedor.** Los resultados dependen del proveedor y de la hora; una repetición puede variar en latencia.
+Para medir la interrupción real se necesita una sonda continua desde fuera del clúster, un plan de recuperación independiente y un registro que incluya las transiciones. Conviene distinguir el tiempo de detección del tiempo de restauración.
 
-Aun así, las pruebas cubren los riesgos principales del diseño: fallo de controlador, mantenimiento de trabajador, admisión, red, publicación y respaldo.
+## Respaldo y recuperación del estado
 
-## 13. Capacidad y rendimiento
+La configuración recuperable se distribuye entre Kubernetes, los sistemas operativos y Render. Una copia del almacén de Kubernetes resulta insuficiente para reconstruir por sí sola las direcciones de WireGuard o los servicios externos.
 
-### 13.1 Presupuesto de recursos
+|Activo|Qué preservar|Cómo comprobarlo|
+|---|---|---|
+|Estado de Kubernetes|Respaldo de k0s y versión de restauración|Inspección en un entorno separado.|
+|Red|Configuración privada, pares y rutas|Revisar las cuatro asociaciones por nodo.|
+|Servicio web|Manifiestos y versiones de imágenes|Cinco pods de web-local y respuesta de /web.|
+|Render|Código, dominios y verificadores|Ingreso de operador y cinco enlaces distintos.|
+|Claves|Custodia cifrada fuera de Git|Comprobar huellas sin revelar los valores.|
 
-**Tabla 14. Capacidad y consumo de los trabajadores.**
+### Antes de una intervención
 
-| Nodo | vCPU | RAM asignable | Solicitudes app | Límites app | Swap | Observación |
-| --- | --- | --- | --- | --- | --- | --- |
-| cortez2 | 1 | ~861 MiB | 25m / 32Mi por réplica | 200m / 96Mi | ~2.5 GB | HAProxy y DaemonSets comparten el nodo |
-| vm-debian | 2 | ~803 MiB | 25m / 32Mi por réplica | 200m / 96Mi | 2 GB | NAT; poste.io comparte el host |
+Revisa el espacio disponible y el procedimiento de recuperación de la versión instalada. Protege la copia, ya que puede contener secretos del clúster. Un respaldo creado en el mismo VPS requiere una segunda copia protegida e independiente del host.
 
-La aplicación, por sí sola, no ejerce presión: dos réplicas solicitan 50m de CPU y 64Mi de memoria. El consumo real incluye CoreDNS, kube-router, kube-proxy, konnectivity, metrics-server, el sistema operativo y los servicios previos. En vm-debian, poste.io es un vecino ruidoso que puede competir por memoria.
+~~~
+k0s backup --help
+k0s restore --help
+~~~
 
-### 13.2 Latencia y throughput
+### Criterio de recuperación
 
-No se ejecutó una prueba de carga sostenida. Las latencias de la malla (Tabla 4) van de 0.6 ms entre cortez2 y bedoya a 128 ms entre huallpa y vm-debian. Para una aplicación web estática, el cuello de botella probable es la CPU y la memoria, no la red. Para una carga con muchas conexiones, el NAT de vm-debian y la latencia de 88–128 ms serían relevantes.
+En una restauración aislada verifica los recursos, las etiquetas y los permisos antes de conectarla a servicios compartidos. No reutilices las credenciales de producción en una réplica de prueba. El ensayo histórico en un directorio alternativo se conserva en la bitácora anterior.
 
-### 13.3 Recomendaciones de capacidad
+[Registro previo a la migración](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/ce70384/docs/evidencias.md)
 
-- **Producción mínima:** 3 trabajadores con 2 vCPU y 4 GB de RAM, sin swap, para tolerar el fallo de uno y absorber DaemonSets.
-- **Plano de control:** 3 controladores con 2 vCPU y 4 GB, disco SSD y etcd en un volumen dedicado.
-- **Aplicación:** mantener `requests` y `limits`; añadir HorizontalPodAutoscaler solo si metrics-server tiene datos estables.
-- **Observabilidad:** Prometheus y Grafana con retención, y alertas de quórum, memoria, disco y errores 5xx.
-- **Almacenamiento:** si se añaden cargas con estado, definir StorageClass y respaldo de volúmenes; no usar `emptyDir` para datos persistentes.
+## Recuperación y cierre de incidentes
 
-## 14. Respaldo y recuperación
+![Figura 12. Elegir la acción a partir del componente afectado reduce intervenciones innecesarias.](diagramas/informe/fig08-respaldo-restauracion.png)
 
-### 14.1 Qué se protege
+Figura 12. Elegir la acción a partir del componente afectado reduce intervenciones innecesarias. [Archivo de draw.io](diagramas/informe/fig08-respaldo-restauracion.drawio)
 
-`k0s backup` genera un archivo tar.gz con:
+Si /web pierde una ruta, comprueba primero el filtro del panel y el estado del pod. Si el nodo está disponible, revisa los registros de relay y la conectividad HTTPS. No reinicies el plano de control para resolver una simple exclusión de ruta.
 
-- `etcd-snapshot.db`: el estado del clúster.
-- `pki/`: CA, certificados y claves privadas.
-- `manifests/`: manifiestos de componentes.
-- `k0s.yaml`: configuración del clúster.
+Si dos controladores quedan indisponibles, suspende los cambios y recupera la mayoría antes de escalar. Conserva los datos de etcd y evita reinicializar miembros sin una estrategia de restauración validada.
 
-El respaldo incluye claves privadas. Eso lo hace potente para recuperar el clúster y peligroso si se filtra: debe cifrarse y almacenarse fuera de los VPS, con acceso restringido.
+Al finalizar registra la hora del primer fallo y la recuperación, el origen que respondió, el estado de los cinco nodos y el número de réplicas. Comprueba la respuesta pública además de la lectura del panel.
 
-### 14.2 Evidencia del respaldo
+## Validación final y diagnóstico
 
-**Tabla 15. Evidencia del respaldo.**
+|Síntoma|Comprobación inicial|Respuesta|
+|---|---|---|
+|Faltan nodos|get nodes y estado de k0s|Revisar identidad, perfil y dirección wg0.|
+|Faltan pods web-local|Etiqueta y eventos del DaemonSet|Comparar nodos deseados con los habilitados.|
+|Pod 2/2 sin enlace|Registros del proceso relay|Validar DNS, HTTPS y huella del nodo.|
+|HTTP 503 en /web|Enlaces disponibles y filtro|Restaurar rutas y comprobar respuesta local.|
+|Panel sin telemetría|Marca de tiempo y upt-agent|Comprobar vilca y el acceso por HAProxy.|
+|Métricas incompletas|IP del pod metrics-server|Revisar el retorno y el acceso privado a kubelet.|
 
-| Dato | Valor |
-| --- | --- |
-| Archivo | `k0s_backup_2026-12-11T13_27_49_000Z.tar.gz` |
-| Tamaño | 769 KB |
-| SHA-256 | `10e1cdf44a789a426662e30803df4279a5f9a6813fa9f462b7086b214f05bed6` |
-| Testigo | ConfigMap `testigo-entrega` con marca `20261211T182750Z` |
-| Restauración | 69 MB en `/tmp/k0s-restore-test` |
+### Comandos de lectura desde un controlador
 
-### 14.3 Procedimiento de restauración validado
+~~~
+k0s kubectl -n continuidad get ds web-local
+k0s kubectl -n continuidad get pods -o wide
+k0s kubectl -n continuidad logs -l app=web-local -c relay --tail=5 --prefix
+k0s kubectl -n prod get pods -o wide
+k0s kubectl -n kube-system get ds
+k0s kubectl top nodes
+~~~
 
-```bash
-systemctl stop k0scontroller
-k0s restore /root/backups/k0s_backup_2026-12-11T13_27_49_000Z.tar.gz \
-  --data-dir /tmp/k0s-restore-test \
-  --config-out /tmp/k0s-restore-test/k0s.yaml
-find /tmp/k0s-restore-test -maxdepth 2 -type d
-systemctl start k0scontroller
-```
+Al terminar exige cinco nodos Ready, cinco enlaces de continuidad disponibles, tres API preparados y la cantidad esperada de réplicas de prod/web. Si una comprobación falla, conserva la hora y el origen del fallo antes de intervenir.
 
-El `--data-dir` aislado permitió inspeccionar el contenido sin tocar el estado real. La restauración reconstruyó etcd, PKI, manifiestos y configuración. Después del reinicio, el clúster conservó sus tres miembros y sus dos trabajadores.
+## Conclusiones
 
-### 14.4 Procedimiento de recuperación in-place (no ejecutado)
+Los cinco servidores pudieron atender de forma individual la página web de continuidad. El balanceador de Render eligió el único enlace disponible en cada turno y el cliente obtuvo quince respuestas correctas. Al recuperar la configuración se observaron cinco pods listos y tráfico repartido entre los cinco nombres.
 
-En un escenario real de pérdida del plano de control, el procedimiento sería:
+### Implicaciones para el diseño
 
-1. Aislar el controlador afectado y confirmar que no hay quórum.
-2. Detener k0s en el controlador a recuperar.
-3. Restaurar el respaldo sobre `/var/lib/k0s` (o el `data-dir` configurado).
-4. Iniciar k0s y verificar `etcd member-list` y `/readyz`.
-5. Repetir en los demás controladores si el respaldo es completo.
-6. Validar la aplicación y los objetos del clúster.
+La decisión de mantener un Deployment escalable y un DaemonSet por nodo resuelve dos necesidades distintas. El primero permite cambiar la capacidad en los trabajadores. El segundo conserva una instancia local en cada VPS para servir una página sencilla sin consultar al API en cada visita.
 
-Este procedimiento **no se ejecutó** en producción. Antes de aplicarlo hay que ensayarlo en un laboratorio aislado, porque una restauración incorrecta puede dejar el clúster sin quórum o con certificados inconsistentes.
+El coste de esa independencia es mantener un proceso adicional por servidor y depender del servicio externo. Un incidente en Render o en la salida a Internet puede hacer inaccesible la página mientras las instancias nginx continúan activas.
 
-### 14.5 RPO y RTO
+### Límite de la conclusión
 
-- **RPO (pérdida máxima de datos):** depende de la frecuencia del respaldo. Al ser manual, el RPO es el tiempo transcurrido desde el último `k0s backup`. Para producción se recomienda un respaldo automático cada hora o cada día, según el cambio.
-- **RTO (tiempo de recuperación):** la restauración aislada tomó minutos y ocupó 69 MB. El RTO real depende de la descarga, el descifrado, la restauración y la validación; no se midió de extremo a extremo.
+La evidencia respalda la atención individual de una página sin estado una vez estabilizada la ruta. Para sostener una afirmación sobre el apagado simultáneo de cuatro VPS falta ensayar la pérdida real de esas máquinas, incluida la falta de mayoría de etcd y la posible desaparición de DNS, balanceadores y agentes.
 
-### 14.6 Brecha identificada
+### Validación posterior
 
-El respaldo se guarda en `/root/backups` del propio VPS. Si el VPS se pierde, el respaldo se pierde con él. La mejora prioritaria es copiar el archivo cifrado a un almacenamiento externo (otro proveedor, objeto S3 o una estación segura) y probar la restauración desde esa copia.
+Se recomienda definir una ventana de intervención, configurar acceso de recuperación fuera de la malla y emitir peticiones continuas antes, durante y después del evento. Registrar el último éxito, el primer error y la recuperación sostenida permitiría estimar la interrupción percibida por el cliente.
 
-![Figura 8. Respaldo y restauración: contenido, validación y trabajo futuro.](diagramas/informe/fig08-respaldo-restauracion.png)
+[Consultar datos y documentos del proyecto](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)
 
-**Figura 8. Respaldo y restauración.** El respaldo incluye etcd y PKI; la validación se hizo en un directorio aislado. El almacenamiento externo cifrado queda como trabajo futuro.
+## Glosario para interpretar el laboratorio
 
-## 15. Limitaciones y riesgos
+|Término|Uso en este proyecto|
+|---|---|
+|Node|Objeto de Kubernetes asociado a una máquina que registra kubelet.|
+|Controlador|Servidor que mantiene el API, etcd y otros componentes de gestión.|
+|Worker|Nodo dedicado a las cargas de aplicación, además de los servicios del sistema.|
+|Pod|Unidad de ejecución. En web-local agrupa nginx y relay.|
+|Deployment|Objeto que gestiona la cantidad de réplicas deseadas y las actualizaciones de prod/web.|
+|DaemonSet|Objeto que asigna una instancia a cada nodo que cumple sus condiciones.|
+|Quórum|Mayoría necesaria para confirmar cambios en etcd. En el laboratorio son dos miembros.|
+|NodePort|Puerto de acceso al Service de Kubernetes que utiliza la ruta interna.|
+|Alias|Dirección adicional de una interfaz. No es otro servidor.|
+|Endpoint|Destino concreto de una consulta o una conexión.|
+|Relay|Proceso del pod que transporta una solicitud de Render al nginx local y devuelve la respuesta.|
+|Identificador|Valor nuevo generado por Render para relacionar una solicitud con la respuesta recibida.|
+|Estado estable|Intervalo posterior a la preparación del destino en el que se efectuaron las tres consultas de cada turno.|
+|Conmutación|Cambio de destino al perder una ruta disponible. Su duración no se deduce del tiempo de un GET estable.|
 
-**Tabla 16. Riesgos, impacto y mitigación.**
+## Referencias y material reproducible
 
-| Riesgo | Probabilidad | Impacto | Mitigación actual | Trabajo futuro |
-| --- | --- | --- | --- | --- |
-| Caída de dos controladores | Baja | Alto: sin quórum | Tercer controlador y monitoreo manual | Ensayar recuperación y alertas |
-| Caída de un trabajador | Media | Medio: menos capacidad | Dos trabajadores, PDB y reprogramación | Tercer trabajador |
-| Memoria insuficiente | Media | Alto: OOM y reinicios | Swap, límites y no programar más cargas | Ampliar RAM |
-| vm-debian detrás de NAT | Alta | Medio: sin NodePort externo | Publicación por cortez2 | Balanceador externo o proxy |
-| HAProxy como punto único | Media | Medio: sin acceso administrativo | Acceso directo por la malla | Segundo HAProxy con VIP |
-| Respaldo solo local | Alta | Alto: pérdida total | Hash y validación | Copia externa cifrada |
-| Firewall heterogéneo | Media | Medio: exposición | Reglas en huallpa y bedoya | Auditoría y política homogénea |
-| Sin monitorización central | Alta | Medio: detección tardía | Comprobaciones manuales | Prometheus, Grafana y alertas |
-| Kubeconfig comprometido | Baja | Alto: control total | Permisos y uso administrativo | Rotación y SSO |
-| Imagen vulnerable | Media | Medio: compromiso del pod | Imagen oficial y no-root | Escaneo y firmas |
+### Artículos consultados
 
-### 15.1 Limitaciones declaradas
+[\[1\] H. Aqasizade, E. Ataie y M. Bastam. Kubernetes in Action: Exploring the Performance of Kubernetes Distributions in the Cloud.](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/referencias/Referencias%20-%20Arturo/07%20-%20Kubernetes%20in%20Action%20-%20Exploring%20the%20Performance%20of%20Kubernetes%20Distributions%20in%20the%20Cloud.pdf)
 
-- **Capacidad:** 1 vCPU y ~1 GB por trabajador; no es un entorno para cargas productivas.
-- **NAT:** vm-debian no recibe tráfico entrante por su IP pública.
-- **HAProxy:** punto único para el acceso administrativo, no para el plano de control.
-- **etcd:** tolera un fallo, no dos.
-- **Respaldo:** local, manual y con claves privadas; falta copia externa cifrada.
-- **Observabilidad:** sin métricas históricas ni alertas.
-- **Almacenamiento:** sin StorageClass ni volúmenes persistentes.
-- **Actualizaciones:** el procedimiento está documentado, pero no se ejecutó una actualización de k0s.
+[\[2\] H. Koziolek y N. Eskandani. Lightweight Kubernetes Distributions: A Performance Comparison of MicroK8s, k3s, k0s, and Microshift.](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/referencias/Referencias%20-%20Luis/04%20-%20Lightweight%20Kubernetes%20Distributions%20-%20MicroK8s%2C%20k3s%2C%20k0s%20and%20Microshift.pdf)
 
-## 16. Trabajo futuro
+[\[3\] L. Abdollahi Vayghan, M. A. Saied, M. Toeroe y F. Khendek. A Kubernetes Controller for Managing the Availability of Elastic Microservice Based Stateful Applications.](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/referencias/Referencias%20-%20Ivan/01%20-%20A%20Kubernetes%20Controller%20for%20Availability%20of%20Stateful%20Microservices.pdf)
 
-1. **Respaldo externo cifrado.** Copiar cada respaldo a un almacenamiento fuera de los VPS, con cifrado y prueba de restauración periódica.
-2. **Monitorización y alertas.** Prometheus, Grafana y Alertmanager; alertas de quórum, memoria, disco, reinicios y errores 5xx.
-3. **Tercer trabajador.** Aumentar la capacidad y permitir dispersión estricta de las réplicas.
-4. **HAProxy redundante.** Dos instancias con keepalived y una IP virtual, o un balanceador externo.
-5. **Automatización de WireGuard.** Generar y distribuir `AllowedIPs` cuando cambie la subred de pods de un nodo.
-6. **GitOps.** Argo CD o Flux para reconciliar los manifiestos y auditar cambios.
-7. **Gestión de secretos.** Sealed Secrets o External Secrets, y rotación de credenciales.
-8. **Políticas de red más finas.** Sustituir la denegación global por políticas por flujo y por namespace.
-9. **Pruebas de caos.** Partición de red, latencia, pérdida de disco y caída de dos controladores.
-10. **Actualización controlada de k0s.** Ensayar en laboratorio y documentar el procedimiento con versiones concretas.
-11. **Endurecimiento del host.** CIS Benchmark, auditoría de puertos, SSH solo por clave y actualizaciones automáticas de seguridad.
-12. **Persistencia.** Si se añaden cargas con estado, definir StorageClass, snapshots y respaldo de volúmenes.
+### Archivos del proyecto
 
-## 17. Conclusiones
+[Portal de entrega y biblioteca de 80 artículos](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/)
 
-El proyecto demuestra que es posible construir un clúster Kubernetes de alta disponibilidad con quórum de etcd, trabajadores separados y seguridad verificable sobre cinco VPS de recursos modestos, sin red privada del proveedor y sin interrumpir los servicios existentes. La combinación de k0s, WireGuard, kube-router y HAProxy resolvió los tres problemas principales: la red, el quórum y el acceso estable.
+[Datos originales del ensayo de continuidad](https://ivanquispehuallpa.github.io/so2-proyecto-kubernetes/pruebas-continuidad.csv)
 
-Los resultados no son solo declarativos. La malla se verificó con 20/20 enlaces; el quórum, con tres miembros; la tolerancia a fallos, deteniendo controladores; el mantenimiento, drenando un trabajador con PDB; la seguridad, con pruebas negativas de PSA y NetworkPolicy; y la recuperación, con un respaldo y una restauración aislada. Cada prueba dejó una salida reproducible y una lección de diseño.
+[Configuración del clúster k0sctl](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/kubernetes/k0sctl.yaml)
 
-La principal enseñanza es que la alta disponibilidad es un **presupuesto de fallos**, no una etiqueta. Con tres controladores se tolera uno; con dos trabajadores se tolera uno; con un solo HAProxy no se tolera su caída para el acceso administrativo. Documentar esos límites es tan importante como implementar la solución, porque evita prometer más de lo que la infraestructura puede cumplir.
+[DaemonSet, configuración de nginx y proceso de enlace](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/tree/main/kubernetes/continuidad)
 
-El trabajo deja una base reproducible y una hoja de ruta clara: respaldo externo, monitorización, tercer trabajador, HAProxy redundante y automatización. Con esas mejoras, el laboratorio podría evolucionar hacia un entorno de producción pequeño, siempre que se amplíen los recursos y se ensayen los procedimientos de recuperación.
+[Lógica de selección de las solicitudes](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/operacion/continuidad.cjs)
 
-## 18. Referencias
+[Guía de implementación del proyecto](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/docs/guia-implementacion.md)
 
-- Kubernetes. *Cluster Architecture*. <https://kubernetes.io/docs/concepts/architecture/>
-- Kubernetes. *Deployments*. <https://kubernetes.io/docs/concepts/workloads/controllers/deployment/>
-- Kubernetes. *Services*. <https://kubernetes.io/docs/concepts/services-networking/service/>
-- Kubernetes. *Pod Disruption Budgets*. <https://kubernetes.io/docs/concepts/workloads/pods/disruptions/>
-- Kubernetes. *Pod Security Admission*. <https://kubernetes.io/docs/concepts/security/pod-security-admission/>
-- Kubernetes. *Network Policies*. <https://kubernetes.io/docs/concepts/services-networking/network-policies/>
-- Kubernetes. *Swapping*. <https://kubernetes.io/docs/concepts/cluster-administration/swap-memory/>
-- k0s project. *k0s documentation*. <https://docs.k0sproject.io/>
-- k0s project. *k0sctl*. <https://github.com/k0sproject/k0sctl>
-- k0s project. *Node Local Load Balancing*. <https://docs.k0sproject.io/stable/nllb/>
-- WireGuard. *WireGuard: fast, modern, secure VPN tunnel*. <https://www.wireguard.com/>
-- WireGuard. *wg-quick(8)*. <https://git.zx2c4.com/wireguard-tools/about/src/man/wg-quick.8>
-- kube-router. *Documentation*. <https://www.kube-router.io/docs/>
-- HAProxy. *Configuration Manual*. <https://docs.haproxy.org/>
-- The Linux Kernel. *IP Sysctl: vm.swappiness*. <https://docs.kernel.org/admin-guide/sysctl/vm.html>
-- NIST. *SP 800-123: Guide to General Server Security*. <https://csrc.nist.gov/pubs/sp/800/123/final>
+[Registro de verificaciones de la arquitectura actual](https://github.com/IvanQuispeHuallpa/so2-proyecto-kubernetes/blob/main/docs/evidencias.md)
 
-## Anexo A. Comandos de reproducción
+### Servicios
 
-```bash
-# Estado del clúster
-export KUBECONFIG=/root/kubeconfig-ha.yaml
-k0s kubectl get --raw /readyz
-k0s kubectl get nodes -o wide
-k0s etcd member-list
-k0s kubectl get pods -A -o wide
-
-# Aplicación y seguridad
-k0s kubectl apply -f kubernetes/seguridad/networkpolicy-default-deny.yaml
-k0s kubectl apply -f kubernetes/demo.yaml
-k0s kubectl -n prod rollout status deploy/web --timeout=180s
-k0s kubectl -n prod get deploy,svc,pdb,pods -o wide
-
-# Publicación
-curl -s -o /dev/null -w '%{http_code}\n' http://10.203.77.21:30080/
-curl -s -o /dev/null -w '%{http_code}\n' http://10.203.77.22:30080/
-
-# Mantenimiento
-k0s kubectl drain cortez2.sytes.net --ignore-daemonsets --delete-emptydir-data --timeout=150s
-k0s kubectl uncordon cortez2.sytes.net
-
-# Respaldo
-k0s backup --save-path /root/backups
-sha256sum /root/backups/k0s_backup_*.tar.gz
-
-# Restauración de validación (directorio aislado)
-k0s restore /root/backups/k0s_backup_*.tar.gz \
-  --data-dir /tmp/k0s-restore-test \
-  --config-out /tmp/k0s-restore-test/k0s.yaml
-```
-
-## Anexo B. Extracto de la configuración del clúster
-
-```yaml
-apiVersion: k0sctl.k0sproject.io/v1beta1
-kind: Cluster
-metadata:
-  name: so2-ha-lab
-spec:
-  k0s:
-    version: v1.37.3+k0s.0
-    config:
-      spec:
-        api:
-          sans:
-            - 10.203.77.11
-            - 10.203.77.12
-            - 10.203.77.13
-            - 10.203.77.21
-            - 127.0.0.1
-        storage:
-          type: etcd
-        network:
-          kuberouter:
-            metricsPort: 8099
-          nodeLocalLoadBalancing:
-            enabled: true
-            type: EnvoyProxy
-        workerProfiles:
-          - name: lab-swap
-            values:
-              failSwapOn: false
-              memorySwap:
-                swapBehavior: LimitedSwap
-```
-
-## Anexo C. Lista de verificación de aceptación
-
-- [x] Los cinco nodos tienen WireGuard activo y cuatro peers.
-- [x] Los 20 enlaces de la malla responden.
-- [x] `k0s etcd member-list` muestra tres miembros.
-- [x] `/readyz` responde `ok`.
-- [x] Los dos trabajadores están `Ready`.
-- [x] CoreDNS, kube-router, kube-proxy, konnectivity y metrics-server están sanos.
-- [x] La aplicación tiene 2/2 réplicas.
-- [x] El NodePort responde 200 en ambos trabajadores y por cortez2.
-- [x] El API responde por HAProxy y por la malla.
-- [x] La caída de un controlador no interrumpe el API.
-- [x] El drenaje de un trabajador respeta el PDB.
-- [x] PSA rechaza un pod privilegiado.
-- [x] NetworkPolicy bloquea el egreso HTTP y el API, y permite DNS.
-- [x] El respaldo incluye etcd y PKI, con hash registrado.
-- [x] La restauración aislada reconstruye etcd, PKI y manifiestos.
-- [x] Los servicios previos siguen activos.
-- [x] La documentación y los diagramas están publicados.
-
-## Anexo D. Glosario
-
-| Término | Definición |
-| --- | --- |
-| **API server** | Servicio que expone la API REST de Kubernetes y valida las peticiones. |
-| **CNI** | Interfaz de red de contenedores; en este proyecto la implementa kube-router. |
-| **CoreDNS** | Servidor DNS del clúster que resuelve nombres de Services y pods. |
-| **etcd** | Almacén clave-valor distribuido que guarda el estado del clúster. |
-| **HAProxy** | Balanceador TCP/HTTP usado para el acceso administrativo al API. |
-| **k0s** | Distribución de Kubernetes con componentes embebidos y un solo binario. |
-| **k0sctl** | Herramienta declarativa para instalar y actualizar clústeres k0s. |
-| **kube-proxy** | Componente que implementa Services y NodePort con iptables/conntrack. |
-| **kube-router** | CNI y enrutador de pods; instala rutas y aplica NetworkPolicies. |
-| **kubelet** | Agente del nodo que ejecuta y supervisa pods. |
-| **NLLB** | Node Local Load Balancing; Envoy local que balancea el API en cada nodo. |
-| **NodePort** | Tipo de Service que expone un puerto en cada nodo. |
-| **PDB** | PodDisruptionBudget; limita las interrupciones voluntarias de pods. |
-| **PKI** | Infraestructura de clave pública; CA, certificados y claves. |
-| **PSA** | Pod Security Admission; valida los pods contra perfiles de seguridad. |
-| **Quórum** | Mayoría necesaria para que etcd acepte escrituras; 2 de 3. |
-| **RBAC** | Control de acceso basado en roles de Kubernetes. |
-| **RPO / RTO** | Pérdida máxima de datos / tiempo objetivo de recuperación. |
-| **WireGuard** | VPN moderna basada en criptografía de clave pública y cryptokey routing. |
-
----
-
-**Fin del informe.** Las evidencias completas, la guía de implementación, los manuales y la presentación están disponibles en el sitio del proyecto y en el repositorio.
+[Panel de administración y demostración](https://so2-proyecto-kubernetes.onrender.com/)
+
+[Página de continuidad para consultas externas](https://upt-k0s-control.onrender.com/web)
